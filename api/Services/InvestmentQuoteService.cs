@@ -54,8 +54,8 @@ public class InvestmentQuoteService(
             await gate.WaitAsync();
             try
             {
-                var (price, reason) = await GetIolLastPriceAsync(iol, token, h.Symbol);
-                return (h.Id, h.Ticker, h.Symbol, Price: price, Reason: reason);
+                var (price, inUsd, reason) = await GetIolLastPriceAsync(iol, token, h.Symbol);
+                return (h.Id, h.Ticker, h.Symbol, Price: price, InUsd: inUsd, Reason: reason);
             }
             finally
             {
@@ -65,23 +65,39 @@ public class InvestmentQuoteService(
 
         var usdRate = await GetCclRateAsync();
         var portfolio = await investments.GetPortfolioAsync(userId);
-        var found = results.Where(r => r.Price is > 0).ToList();
+        // Prices are stored in ARS; one quoted in dollars (BYMA's "D" species) is converted at
+        // the same rate the portfolio is valued at, so its USD price comes out exactly as quoted.
+        var rate = usdRate ?? portfolio.UsdRate;
+        var quotes = results.Select(r =>
+        {
+            if (r.Price is not > 0)
+                return (r.Id, r.Ticker, r.Symbol, PriceArs: (decimal?)null, QuotedUsd: (decimal?)null, Reason: r.Reason ?? "Sin precio");
+            if (!r.InUsd)
+                return (r.Id, r.Ticker, r.Symbol, PriceArs: r.Price, QuotedUsd: null, Reason: null);
+            return rate > 0
+                ? (r.Id, r.Ticker, r.Symbol, PriceArs: r.Price * rate, QuotedUsd: r.Price, Reason: null)
+                : (r.Id, r.Ticker, r.Symbol, PriceArs: null, QuotedUsd: null, Reason: "Cotiza en dólares y no hay dólar para convertirlo");
+        }).ToList();
+        var found = quotes.Where(q => q.PriceArs != null).ToList();
         if (found.Count > 0 || usdRate != null)
         {
             portfolio = await investments.UpdatePricesAsync(userId, new UpdateInvestmentPricesRequestDto
             {
-                UsdRate = usdRate ?? portfolio.UsdRate,
-                Prices = found.Select(r => new InvestmentPriceDto { HoldingId = r.Id, PriceArs = r.Price!.Value }).ToList(),
+                UsdRate = rate,
+                Prices = found.Select(q => new InvestmentPriceDto { HoldingId = q.Id, PriceArs = q.PriceArs!.Value }).ToList(),
             });
         }
 
         return new QuotesResultDto
         {
             Updated = found
-                .Select(r => new QuoteDto { HoldingId = r.Id, Ticker = r.Ticker, Symbol = r.Symbol, PriceArs = r.Price!.Value })
+                .Select(q => new QuoteDto
+                {
+                    HoldingId = q.Id, Ticker = q.Ticker, Symbol = q.Symbol, PriceArs = q.PriceArs!.Value, QuotedUsd = q.QuotedUsd,
+                })
                 .OrderBy(q => q.Ticker).ToList(),
-            NotFound = results.Where(r => r.Price is not > 0)
-                .Select(r => new QuoteMissDto { Ticker = r.Ticker, Symbol = r.Symbol, Reason = r.Reason ?? "Sin precio" })
+            NotFound = quotes.Where(q => q.PriceArs == null)
+                .Select(q => new QuoteMissDto { Ticker = q.Ticker, Symbol = q.Symbol, Reason = q.Reason! })
                 .OrderBy(q => q.Ticker).ToList(),
             UsdRate = usdRate,
             Portfolio = portfolio,
@@ -155,7 +171,7 @@ public class InvestmentQuoteService(
         }
     }
 
-    private async Task<(decimal? Price, string? Reason)> GetIolLastPriceAsync(HttpClient client, string token, string symbol)
+    private async Task<(decimal? Price, bool InUsd, string? Reason)> GetIolLastPriceAsync(HttpClient client, string token, string symbol)
     {
         // Symbols are validated on save (letters, digits, '.', '-'), but escape anyway.
         using var message = new HttpRequestMessage(HttpMethod.Get, $"api/v2/bCBA/Titulos/{Uri.EscapeDataString(symbol)}/Cotizacion");
@@ -164,19 +180,38 @@ public class InvestmentQuoteService(
         {
             using var response = await client.SendAsync(message);
             if (response.StatusCode == HttpStatusCode.NotFound)
-                return (null, "IOL no conoce ese símbolo");
+                return (null, false, "IOL no conoce ese símbolo");
             if (!response.IsSuccessStatusCode)
-                return (null, $"IOL respondió {(int)response.StatusCode}");
+                return (null, false, $"IOL respondió {(int)response.StatusCode}");
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            return json.RootElement.TryGetProperty("ultimoPrecio", out var p) && p.TryGetDecimal(out var price) && price > 0
-                ? (price, null)
-                : (null, "IOL no tiene precio para ese símbolo");
+            if (!json.RootElement.TryGetProperty("ultimoPrecio", out var p) || !p.TryGetDecimal(out var price) || price <= 0)
+                return (null, false, "IOL no tiene precio para ese símbolo");
+            var currency = QuoteCurrency(json.RootElement);
+            if (currency == IolCurrency.Unknown)
+                logger.LogWarning("IOL quote for {Symbol} has an unknown currency; taken as pesos", symbol);
+            return (price, currency == IolCurrency.Usd, null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             logger.LogWarning("IOL quote for {Symbol} failed: {Type}", symbol, ex.GetType().Name);
-            return (null, "Error al consultar IOL");
+            return (null, false, "Error al consultar IOL");
         }
+    }
+
+    internal enum IolCurrency { Ars, Usd, Unknown }
+
+    // The quote's "moneda": "peso_Argentino" or "dolar_Estadounidense" (seen on GGAL and
+    // IOLDOLD). Anything else is Unknown, and the caller takes it as pesos.
+    internal static IolCurrency QuoteCurrency(JsonElement quote)
+    {
+        if (!quote.TryGetProperty("moneda", out var m) || m.ValueKind != JsonValueKind.String)
+            return IolCurrency.Unknown;
+        return m.GetString() switch
+        {
+            "peso_Argentino" => IolCurrency.Ars,
+            "dolar_Estadounidense" => IolCurrency.Usd,
+            _ => IolCurrency.Unknown,
+        };
     }
 
     // CCL (contado con liquidación) sell rate: the dollar the user values the portfolio at.

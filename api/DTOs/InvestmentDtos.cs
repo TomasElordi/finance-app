@@ -261,6 +261,8 @@ public class QuoteDto
     public required string Ticker { get; set; }
     public required string Symbol { get; set; }
     public required decimal PriceArs { get; set; }
+    // Set when IOL quoted it in dollars: the price as quoted (PriceArs is it at the CCL).
+    public decimal? QuotedUsd { get; set; }
 }
 
 public class QuoteMissDto
