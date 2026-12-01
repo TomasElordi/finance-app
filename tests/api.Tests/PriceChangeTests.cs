@@ -53,14 +53,17 @@ public class PriceChangeTests
     }
 
     [Fact]
-    public void SameDay_WithoutPrevious_StaysWithout()
+    public void SameDay_WithoutPrevious_UsesTodaysPrice()
     {
+        // Prices already fetched today before there was a previous one: comparing against
+        // them beats showing nothing until tomorrow.
         var h = Holding(1000, Day2);
 
         InvestmentService.SetPrice(h, 1100, 1200, Day2.AddHours(1));
 
-        Assert.Null(h.PreviousPriceArs);
-        Assert.Null(h.PreviousPriceAt);
+        Assert.Equal(1000, h.PreviousPriceArs);
+        Assert.Equal(1200, h.PreviousUsdRate);
+        Assert.Equal(Day2, h.PreviousPriceAt);
     }
 
     [Fact]
