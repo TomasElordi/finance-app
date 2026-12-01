@@ -311,6 +311,18 @@ namespace api.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("market_symbol");
 
+                    b.Property<decimal?>("PreviousPriceArs")
+                        .HasColumnType("numeric")
+                        .HasColumnName("previous_price_ars");
+
+                    b.Property<DateTime?>("PreviousPriceAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("previous_price_at");
+
+                    b.Property<decimal?>("PreviousUsdRate")
+                        .HasColumnType("numeric")
+                        .HasColumnName("previous_usd_rate");
+
                     b.Property<decimal>("PriceArs")
                         .HasColumnType("numeric")
                         .HasColumnName("price_ars");

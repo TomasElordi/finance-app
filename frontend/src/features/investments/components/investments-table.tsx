@@ -4,12 +4,14 @@ import {
   formatMoney,
   formatPercent,
   formatQuantity,
+  formatShortDate,
   gainClass,
   GROUP_COLORS,
   targetIsOff,
 } from "../utils/format";
 import ActivitySheet from "./activity-sheet";
 import DeleteHoldingButton from "./delete-holding-button";
+import PriceChange from "./price-change";
 import GroupSheet from "./group-sheet";
 import HoldingSheet from "./holding-sheet";
 
@@ -46,6 +48,9 @@ export default function InvestmentsTable({ portfolio, currency, convert }: Inves
             <th className={`${th} text-right`}>A invertir</th>
             <th className={`${th} text-right`}>PPC</th>
             <th className={`${th} text-right`}>Precio hoy</th>
+            <th className={`${th} text-right`} title="Variación del precio en USD desde la actualización anterior">
+              Var.
+            </th>
             <th className={`${th} text-right`}>Cantidad</th>
             <th className={`${th} text-right`}>Valor</th>
             <th className={`${th} text-right`}>% real</th>
@@ -81,7 +86,11 @@ export default function InvestmentsTable({ portfolio, currency, convert }: Inves
             <td className={`${td} text-right`}>
               {money((portfolio.targetAmountUsd * portfolio.targetPercent) / 100)}
             </td>
-            <td colSpan={3} />
+            <td colSpan={2} />
+            <td className={`${td} text-right`}>
+              <Change usd={portfolio.priceChangeUsd} percent={portfolio.priceChangePercent} money={money} />
+            </td>
+            <td />
             <td className={`${td} text-right`}>{money(portfolio.valueUsd)}</td>
             <td className={`${td} text-right`}>{portfolio.valueUsd > 0 ? formatPercent(100) : "—"}</td>
             <td className={`${td} text-right ${gainClass(portfolio.gainPercent)}`}>
@@ -118,7 +127,7 @@ function GroupRows({
   return (
     <tbody className={color.row}>
       <tr className="border-t">
-        <td colSpan={12} className="px-3 pt-3 pb-1">
+        <td colSpan={13} className="px-3 pt-3 pb-1">
           <div className="flex items-center gap-2">
             <span className={`size-2.5 rounded-full ${color.dot}`} />
             <span className="font-semibold">{group.name}</span>
@@ -128,7 +137,7 @@ function GroupRows({
       </tr>
       {group.holdings.length === 0 && (
         <tr>
-          <td colSpan={12} className="px-3 py-2 text-muted-foreground">
+          <td colSpan={13} className="px-3 py-2 text-muted-foreground">
             Sin inversiones en este grupo.
           </td>
         </tr>
@@ -146,6 +155,21 @@ function GroupRows({
                 <span className="text-xs text-muted-foreground">{formatMoney(h.priceArs, "ARS")}</span>
               )}
             </div>
+          </td>
+          <td
+            className={`${td} text-right`}
+            title={
+              h.previousPriceAt
+                ? `Antes: ${formatMoney(h.previousPriceArs ?? 0, "ARS")} el ${formatShortDate(h.previousPriceAt)}`
+                : undefined
+            }
+          >
+            <Change
+              usd={h.quantity > 0 ? h.priceChangeUsd : null}
+              percent={h.priceChangePercent}
+              money={money}
+              since={h.previousPriceAt}
+            />
           </td>
           <td className={`${td} text-right`}>{formatQuantity(h.quantity)}</td>
           <td className={`${td} text-right`}>
@@ -173,7 +197,11 @@ function GroupRows({
         <td className={`${td} pl-7 text-muted-foreground`}>Subtotal</td>
         <td className={`${td} text-right`}>{formatPercent(group.targetPercent)}</td>
         <td className={`${td} text-right`}>{money(group.targetAmountUsd)}</td>
-        <td colSpan={3} />
+        <td colSpan={2} />
+        <td className={`${td} text-right`}>
+          <Change usd={group.priceChangeUsd} percent={group.priceChangePercent} money={money} />
+        </td>
+        <td />
         <td className={`${td} text-right`}>
           <div className="flex flex-col items-end">
             <span>{money(group.valueUsd)}</span>
@@ -197,6 +225,29 @@ function TotalReturn({ usd, percent, money }: { usd: number; percent: number; mo
     <div className={`flex flex-col items-end ${gainClass(usd)}`}>
       <span>{money(usd)}</span>
       <span className="text-xs">{formatPercent(percent)}</span>
+    </div>
+  );
+}
+
+// Price move since the previous update: percent (in USD) and, when there's a position, the
+// money it made or lost.
+function Change({
+  usd,
+  percent,
+  money,
+  since,
+}: {
+  usd: number | null;
+  percent: number | null;
+  money: (usd: number) => string;
+  since?: string | null;
+}) {
+  if (percent == null) return <span className="text-muted-foreground">—</span>;
+  return (
+    <div className="flex flex-col items-end">
+      <PriceChange percent={percent} />
+      {usd != null && <span className={`text-xs ${gainClass(usd)}`}>{`${usd > 0 ? "+" : ""}${money(usd)}`}</span>}
+      {since && <span className="text-xs text-muted-foreground">{`desde ${formatShortDate(since)}`}</span>}
     </div>
   );
 }

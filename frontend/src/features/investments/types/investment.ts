@@ -13,6 +13,14 @@ export interface InvestmentHolding {
   priceArs: number;
   priceUsd: number;
   priceUpdatedAt: string;
+  // Movement since the previous price (the last one of an earlier day); null when there's none.
+  // The percent is in USD; priceChangeUsd is over the current quantity.
+  previousPriceArs: number | null;
+  previousPriceUsd: number | null;
+  previousPriceAt: string | null;
+  priceChangePercent: number | null;
+  priceChangePercentArs: number | null;
+  priceChangeUsd: number | null;
   valueUsd: number;
   actualPercent: number;
   costUsd: number;
@@ -44,6 +52,8 @@ export interface InvestmentGroup {
   investedUsd: number;
   totalReturnUsd: number;
   totalReturnPercent: number;
+  priceChangeUsd: number | null;
+  priceChangePercent: number | null;
 }
 
 export interface InvestmentPortfolio {
@@ -61,6 +71,8 @@ export interface InvestmentPortfolio {
   investedUsd: number;
   totalReturnUsd: number;
   totalReturnPercent: number;
+  priceChangeUsd: number | null;
+  priceChangePercent: number | null;
 }
 
 export interface InvestmentGroupInput {
@@ -139,9 +151,10 @@ export interface InvestmentActivity {
 }
 
 export interface QuotesResult {
-  updated: { ticker: string; symbol: string; priceArs: number }[];
+  updated: { holdingId: string; ticker: string; symbol: string; priceArs: number }[];
   notFound: { ticker: string; symbol: string; reason: string }[];
   usdRate: number | null;
+  portfolio: InvestmentPortfolio;
 }
 
 export interface InvestmentPricesInput {
@@ -164,6 +177,8 @@ export const EMPTY_PORTFOLIO: InvestmentPortfolio = {
   investedUsd: 0,
   totalReturnUsd: 0,
   totalReturnPercent: 0,
+  priceChangeUsd: null,
+  priceChangePercent: null,
 };
 
 export interface InvestmentSnapshot {

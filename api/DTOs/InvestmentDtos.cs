@@ -21,6 +21,10 @@ public class InvestmentPortfolioDto
     public required decimal InvestedUsd { get; set; }
     public required decimal TotalReturnUsd { get; set; }
     public required decimal TotalReturnPercent { get; set; }
+    // Sum of the holdings' PriceChangeUsd, over the value they had at their previous prices.
+    // Holdings without a previous price are left out; null when none has one.
+    public decimal? PriceChangeUsd { get; set; }
+    public decimal? PriceChangePercent { get; set; }
 }
 
 public class InvestmentGroupDto
@@ -45,6 +49,10 @@ public class InvestmentGroupDto
     public required decimal InvestedUsd { get; set; }
     public required decimal TotalReturnUsd { get; set; }
     public required decimal TotalReturnPercent { get; set; }
+    // Sum of the holdings' PriceChangeUsd, over the value they had at their previous prices.
+    // Holdings without a previous price are left out; null when none has one.
+    public decimal? PriceChangeUsd { get; set; }
+    public decimal? PriceChangePercent { get; set; }
 }
 
 public class InvestmentHoldingDto
@@ -61,6 +69,15 @@ public class InvestmentHoldingDto
     public required decimal PriceArs { get; set; }
     public required decimal PriceUsd { get; set; }
     public required DateTime PriceUpdatedAt { get; set; }
+    // Movement since the previous price (see InvestmentHolding.PreviousPriceArs); all null
+    // when there's none. The change in USD is what the app values in, so a rise in pesos can
+    // be a fall in dollars when the CCL rose more. PriceChangeUsd is over the current quantity.
+    public decimal? PreviousPriceArs { get; set; }
+    public decimal? PreviousPriceUsd { get; set; }
+    public DateTime? PreviousPriceAt { get; set; }
+    public decimal? PriceChangePercent { get; set; }
+    public decimal? PriceChangePercentArs { get; set; }
+    public decimal? PriceChangeUsd { get; set; }
     public required decimal ValueUsd { get; set; }
     public required decimal ActualPercent { get; set; }
     public required decimal CostUsd { get; set; }
@@ -239,6 +256,8 @@ public class QuotesResultDto
 
 public class QuoteDto
 {
+    // To find the holding (and its price change) in the returned portfolio.
+    public required Guid HoldingId { get; set; }
     public required string Ticker { get; set; }
     public required string Symbol { get; set; }
     public required decimal PriceArs { get; set; }
