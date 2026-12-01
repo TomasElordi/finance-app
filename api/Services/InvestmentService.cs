@@ -535,12 +535,14 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
     private static DateOnly ArgentinaDay(DateTime utc) => DateOnly.FromDateTime(utc.AddHours(-3));
 
     // Sets a new price keeping the one it replaces as the "previous" to compare against.
-    // When the current price is from today already, the previous one stays: updating twice
-    // in a day keeps comparing against the last price of an earlier day instead of showing
-    // no movement. `currentRate` is the dollar the current price was valued at.
+    // When the current price is from today already and there's a previous one, it stays:
+    // updating twice in a day keeps comparing against the last price of an earlier day
+    // instead of showing no movement. Without a previous one yet, the current price becomes
+    // it even if it's from today, so the first comparison doesn't wait for another day.
+    // `currentRate` is the dollar the current price was valued at.
     internal static void SetPrice(InvestmentHolding holding, decimal priceArs, decimal currentRate, DateTime nowUtc)
     {
-        if (ArgentinaDay(holding.PriceUpdatedAt) < ArgentinaDay(nowUtc))
+        if (holding.PreviousPriceArs == null || ArgentinaDay(holding.PriceUpdatedAt) < ArgentinaDay(nowUtc))
         {
             holding.PreviousPriceArs = holding.PriceArs;
             holding.PreviousUsdRate = currentRate > 0 ? currentRate : null;
