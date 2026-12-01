@@ -166,7 +166,9 @@ function UpdatedList({ result }: { result: QuotesResult }) {
               {q.ticker}
               {q.symbol !== q.ticker && <span className="ml-1 text-xs text-muted-foreground">{q.symbol}</span>}
             </span>
-            <span className="text-xs text-muted-foreground tabular-nums">{formatMoney(q.priceArs, "ARS")}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {q.quotedUsd != null ? `${formatMoney(q.quotedUsd, "USD")} · cotiza en USD` : formatMoney(q.priceArs, "ARS")}
+            </span>
           </div>
           {h && <Change holding={h} />}
         </li>

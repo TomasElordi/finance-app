@@ -151,7 +151,8 @@ export interface InvestmentActivity {
 }
 
 export interface QuotesResult {
-  updated: { holdingId: string; ticker: string; symbol: string; priceArs: number }[];
+  // quotedUsd: the price as IOL quoted it when it's in dollars (priceArs is it at the CCL).
+  updated: { holdingId: string; ticker: string; symbol: string; priceArs: number; quotedUsd: number | null }[];
   notFound: { ticker: string; symbol: string; reason: string }[];
   usdRate: number | null;
   portfolio: InvestmentPortfolio;
