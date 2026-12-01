@@ -160,14 +160,10 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
             throw new NotFoundException("One or more holdings were not found.");
 
         var now = DateTime.UtcNow;
-        foreach (var price in request.Prices)
-        {
-            var holding = holdings[price.HoldingId];
-            holding.PriceArs = price.PriceArs;
-            holding.PriceUpdatedAt = now;
-        }
-
         var portfolio = await GetOrCreatePortfolioAsync(userId);
+        foreach (var price in request.Prices)
+            SetPrice(holdings[price.HoldingId], price.PriceArs, portfolio.UsdRate, now);
+
         portfolio.UsdRate = request.UsdRate;
         portfolio.UpdatedAt = now;
         return await SaveAndSnapshotAsync(userId);
@@ -261,13 +257,16 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
         var ticker = await ValidateHoldingAsync(userId, request, holdingId);
 
         if (holding.PriceArs != request.PriceArs)
-            holding.PriceUpdatedAt = DateTime.UtcNow;
+        {
+            var rate = await db.InvestmentPortfolios.Where(p => p.UserId == userId)
+                .Select(p => (decimal?)p.UsdRate).FirstOrDefaultAsync() ?? 0;
+            SetPrice(holding, request.PriceArs, rate, DateTime.UtcNow);
+        }
         holding.GroupId = request.GroupId;
         holding.Ticker = ticker;
         holding.MarketSymbol = NormalizeSymbol(request.MarketSymbol);
         holding.AutoPrice = request.AutoPrice;
         holding.TargetPercent = request.TargetPercent;
-        holding.PriceArs = request.PriceArs;
         return HoldingOf(await SaveAndSnapshotAsync(userId), holding.Id);
     }
 
@@ -531,8 +530,25 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
 
     // Argentina has no DST, so a fixed offset gives its calendar day without relying on
     // the host's time zone database.
-    private static DateOnly TodayInArgentina() =>
-        DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3));
+    private static DateOnly TodayInArgentina() => ArgentinaDay(DateTime.UtcNow);
+
+    private static DateOnly ArgentinaDay(DateTime utc) => DateOnly.FromDateTime(utc.AddHours(-3));
+
+    // Sets a new price keeping the one it replaces as the "previous" to compare against.
+    // When the current price is from today already, the previous one stays: updating twice
+    // in a day keeps comparing against the last price of an earlier day instead of showing
+    // no movement. `currentRate` is the dollar the current price was valued at.
+    internal static void SetPrice(InvestmentHolding holding, decimal priceArs, decimal currentRate, DateTime nowUtc)
+    {
+        if (ArgentinaDay(holding.PriceUpdatedAt) < ArgentinaDay(nowUtc))
+        {
+            holding.PreviousPriceArs = holding.PriceArs;
+            holding.PreviousUsdRate = currentRate > 0 ? currentRate : null;
+            holding.PreviousPriceAt = holding.PriceUpdatedAt;
+        }
+        holding.PriceArs = priceArs;
+        holding.PriceUpdatedAt = nowUtc;
+    }
 
     private async Task<InvestmentPortfolioDto> SaveAndSnapshotAsync(Guid userId)
     {
@@ -645,6 +661,11 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
                     var cost = h.Quantity * h.AverageCostUsd;
                     var collected = income.GetValueOrDefault(h.Id);
                     var total = value - cost + h.RealizedGainUsd + collected;
+                    decimal? prevUsd = h.PreviousPriceArs is { } pa && h.PreviousUsdRate is > 0
+                        ? pa / h.PreviousUsdRate.Value : null;
+                    decimal? Change(decimal now, decimal? before) =>
+                        before is > 0 && now > 0 ? (now / before.Value - 1) * 100 : null;
+                    var changePct = rate > 0 ? Change(priceUsd, prevUsd) : null;
                     return new InvestmentHoldingDto
                     {
                         Id = h.Id,
@@ -659,6 +680,12 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
                         PriceArs = h.PriceArs,
                         PriceUsd = priceUsd,
                         PriceUpdatedAt = h.PriceUpdatedAt,
+                        PreviousPriceArs = h.PreviousPriceArs,
+                        PreviousPriceUsd = prevUsd,
+                        PreviousPriceAt = h.PreviousPriceAt,
+                        PriceChangePercent = changePct,
+                        PriceChangePercentArs = Change(h.PriceArs, h.PreviousPriceArs),
+                        PriceChangeUsd = changePct != null ? h.Quantity * (priceUsd - prevUsd!.Value) : null,
                         ValueUsd = value,
                         ActualPercent = Share(value),
                         CostUsd = cost,
@@ -677,6 +704,7 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
             var gTarget = holdings.Sum(h => h.TargetPercent);
             var gInvested = holdings.Sum(h => h.InvestedUsd);
             var gTotal = holdings.Sum(h => h.TotalReturnUsd);
+            var (gChange, gChangePct) = PriceChange(holdings);
             return new InvestmentGroupDto
             {
                 Id = g.Id,
@@ -697,8 +725,11 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
                 InvestedUsd = gInvested,
                 TotalReturnUsd = gTotal,
                 TotalReturnPercent = GainPct(gTotal, gInvested),
+                PriceChangeUsd = gChange,
+                PriceChangePercent = gChangePct,
             };
         }).ToList();
+        var (change, changePct) = PriceChange(groupDtos.SelectMany(g => g.Holdings));
 
         var totalCost = groupDtos.Sum(g => g.CostUsd);
         var invested = groupDtos.Sum(g => g.InvestedUsd);
@@ -719,6 +750,22 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
             InvestedUsd = invested,
             TotalReturnUsd = totalReturn,
             TotalReturnPercent = GainPct(totalReturn, invested),
+            PriceChangeUsd = change,
+            PriceChangePercent = changePct,
         };
+    }
+
+    // Only holdings with a previous price and quantity count: the percent is the change over
+    // what those positions were worth at their previous prices.
+    internal static (decimal? Usd, decimal? Percent) PriceChange(IEnumerable<InvestmentHoldingDto> holdings)
+    {
+        var moved = holdings
+            .Where(h => h.PriceChangeUsd != null && h.PreviousPriceUsd is > 0 && h.Quantity > 0)
+            .ToList();
+        if (moved.Count == 0)
+            return (null, null);
+        var change = moved.Sum(h => h.PriceChangeUsd!.Value);
+        var before = moved.Sum(h => h.Quantity * h.PreviousPriceUsd!.Value);
+        return (change, before > 0 ? change / before * 100 : null);
     }
 }

@@ -78,7 +78,7 @@ public class InvestmentQuoteService(
         return new QuotesResultDto
         {
             Updated = found
-                .Select(r => new QuoteDto { Ticker = r.Ticker, Symbol = r.Symbol, PriceArs = r.Price!.Value })
+                .Select(r => new QuoteDto { HoldingId = r.Id, Ticker = r.Ticker, Symbol = r.Symbol, PriceArs = r.Price!.Value })
                 .OrderBy(q => q.Ticker).ToList(),
             NotFound = results.Where(r => r.Price is not > 0)
                 .Select(r => new QuoteMissDto { Ticker = r.Ticker, Symbol = r.Symbol, Reason = r.Reason ?? "Sin precio" })

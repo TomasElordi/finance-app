@@ -13,9 +13,10 @@ import {
 import { Button } from "@/src/shared/components/ui/button";
 import { Input } from "@/src/shared/components/ui/input";
 import { Field, FieldLabel } from "@/src/shared/components/ui/field";
-import { InvestmentPortfolio, QuotesResult } from "../types/investment";
-import { formatMoney } from "../utils/format";
+import { InvestmentHolding, InvestmentPortfolio, QuotesResult } from "../types/investment";
+import { formatChange, formatMoney, formatShortDate, gainClass } from "../utils/format";
 import { fetchIolQuotesAction } from "../actions/investment-actions";
+import PriceChange from "./price-change";
 
 // Asks for the IOL credentials every time: they're sent once to fetch prices and kept
 // nowhere on our side (not in the database, and dropped from this component once used).
@@ -121,19 +122,8 @@ export default function IolQuotesSheet({ portfolio }: { portfolio: InvestmentPor
                   ? `Dólar CCL: ${formatMoney(result.usdRate, "ARS")}.`
                   : "No se pudo traer el dólar; quedó el anterior."}
               </p>
-              {result.updated.length > 0 && (
-                <ul className="flex flex-col divide-y rounded-lg border">
-                  {result.updated.map((q) => (
-                    <li key={q.ticker} className="flex justify-between px-3 py-2">
-                      <span className="font-medium">
-                        {q.ticker}
-                        {q.symbol !== q.ticker && <span className="ml-1 text-xs text-muted-foreground">{q.symbol}</span>}
-                      </span>
-                      <span className="tabular-nums">{formatMoney(q.priceArs, "ARS")}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <PortfolioChange portfolio={result.portfolio} />
+              {result.updated.length > 0 && <UpdatedList result={result} />}
               {result.notFound.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <p className="font-medium text-amber-700 dark:text-amber-400">No encontrados (quedó el precio anterior)</p>
@@ -158,5 +148,66 @@ export default function IolQuotesSheet({ portfolio }: { portfolio: InvestmentPor
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+// Biggest rise first, biggest fall last; holdings without a previous price go at the end.
+function UpdatedList({ result }: { result: QuotesResult }) {
+  const byId = new Map(result.portfolio.groups.flatMap((g) => g.holdings).map((h) => [h.id, h]));
+  const rows = result.updated
+    .map((q) => ({ quote: q, holding: byId.get(q.holdingId) }))
+    .sort((a, b) => (b.holding?.priceChangePercent ?? -Infinity) - (a.holding?.priceChangePercent ?? -Infinity));
+  return (
+    <ul className="flex flex-col divide-y rounded-lg border">
+      {rows.map(({ quote: q, holding: h }) => (
+        <li key={q.ticker} className="flex justify-between gap-3 px-3 py-2">
+          <div className="flex flex-col">
+            <span className="font-medium">
+              {q.ticker}
+              {q.symbol !== q.ticker && <span className="ml-1 text-xs text-muted-foreground">{q.symbol}</span>}
+            </span>
+            <span className="text-xs text-muted-foreground tabular-nums">{formatMoney(q.priceArs, "ARS")}</span>
+          </div>
+          {h && <Change holding={h} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Change({ holding: h }: { holding: InvestmentHolding }) {
+  if (h.priceChangePercent == null || !h.previousPriceAt)
+    return <span className="self-center text-xs text-muted-foreground">Sin precio anterior</span>;
+  return (
+    <div
+      className="flex flex-col items-end"
+      title={`Antes: ${formatMoney(h.previousPriceArs ?? 0, "ARS")} el ${formatShortDate(h.previousPriceAt)}`}
+    >
+      <PriceChange percent={h.priceChangePercent} className="font-medium" />
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {h.quantity > 0 && h.priceChangeUsd != null && (
+          <span className={gainClass(h.priceChangeUsd)}>
+            {`${h.priceChangeUsd > 0 ? "+" : ""}${formatMoney(h.priceChangeUsd, "USD")} · `}
+          </span>
+        )}
+        {h.priceChangePercentArs != null && `${formatChange(h.priceChangePercentArs)} en $ · `}
+        {`desde ${formatShortDate(h.previousPriceAt)}`}
+      </span>
+    </div>
+  );
+}
+
+function PortfolioChange({ portfolio }: { portfolio: InvestmentPortfolio }) {
+  if (portfolio.priceChangeUsd == null || portfolio.priceChangePercent == null) return null;
+  return (
+    <div className="flex items-center justify-between rounded-lg border p-3">
+      <span className="text-muted-foreground">Variación de la cartera</span>
+      <div className="flex items-baseline gap-2">
+        <span className={`font-semibold tabular-nums ${gainClass(portfolio.priceChangeUsd)}`}>
+          {`${portfolio.priceChangeUsd > 0 ? "+" : ""}${formatMoney(portfolio.priceChangeUsd, "USD")}`}
+        </span>
+        <PriceChange percent={portfolio.priceChangePercent} className="text-xs" />
+      </div>
+    </div>
   );
 }

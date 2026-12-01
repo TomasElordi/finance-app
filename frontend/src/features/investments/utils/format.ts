@@ -55,3 +55,15 @@ export function formatDate(date: string): string {
   const [y, m, d] = date.split("-");
   return `${d}/${m}/${y}`;
 }
+
+// "28/11" for a UTC timestamp, on Argentina's calendar day.
+export function formatShortDate(iso: string): string {
+  const day = new Date(new Date(iso).getTime() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return formatDate(day).slice(0, 5);
+}
+
+// Signed percent for price moves: "+2,34%" / "−1,05%".
+export function formatChange(value: number): string {
+  const sign = value > 0.005 ? "+" : value < -0.005 ? "−" : "";
+  return `${sign}${formatPercent(Math.abs(value))}`;
+}

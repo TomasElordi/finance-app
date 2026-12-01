@@ -54,6 +54,13 @@ public class InvestmentHolding
     public required decimal TargetPercent { get; set; }
     public required decimal PriceArs { get; set; }
     public required DateTime PriceUpdatedAt { get; set; }
+    // The price before the last update, to show how much it moved (InvestmentService.SetPrice).
+    // It's the last price of an earlier day, so updating twice the same day doesn't reset the
+    // comparison to zero. The rate is the dollar at that moment, to compare in USD too.
+    // Null until the price changes on a day after the holding was created.
+    public decimal? PreviousPriceArs { get; set; }
+    public decimal? PreviousUsdRate { get; set; }
+    public DateTime? PreviousPriceAt { get; set; }
 
     // Derived from the trades (InvestmentService.Recalculate) and stored so reads don't
     // replay the whole history. Never set directly.
