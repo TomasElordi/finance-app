@@ -11,6 +11,7 @@ public interface ISharedGroupService
     Task<SharedGroupDetailDto> RenameGroupAsync(Guid userId, Guid groupId, SharedNameRequestDto request);
     Task<SharedGroupDetailDto> RegenerateInviteCodeAsync(Guid userId, Guid groupId);
     Task LeaveGroupAsync(Guid userId, Guid groupId);
+    Task<SharedGroupDetailDto> RemoveMemberAsync(Guid userId, Guid groupId, Guid memberUserId);
 
     Task<SharedPeriodDto> GetPeriodAsync(Guid userId, Guid groupId, int year, int month);
     Task<List<MonthlyAmountDto>> GetTrendAsync(Guid userId, Guid groupId, int year, int month, int months);

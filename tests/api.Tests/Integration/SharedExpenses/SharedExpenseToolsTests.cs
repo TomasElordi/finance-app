@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.Json;
 using api.DTOs;
 using api.Mcp;
 using api.Services;
@@ -11,6 +13,67 @@ namespace api.Tests.Integration.SharedExpenses;
 public class SharedExpenseToolsTests(ApiFactory api)
 {
     private static SharedExpenseTools Tools(McpToolScope scope) => new(scope.Service<ISharedGroupService>(), scope.Accessor);
+
+    private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
+
+    // ---------- Group and members ----------
+
+    [Fact]
+    public async Task GetSharedGroup_NeverReturnsTheInviteCode()
+    {
+        var (group, users) = await GroupWith(api, 2);
+        using var scope = new McpToolScope(api, users[1].Id);
+
+        var g = Json(await Tools(scope).GetSharedGroup(group.Id));
+
+        Assert.False(g.TryGetProperty("InviteCode", out _));
+        Assert.False(g.TryGetProperty("InviteCodeExpiresAt", out _));
+        Assert.DoesNotContain(group.InviteCode, g.GetRawText());
+        Assert.Equal(users[0].Id, g.GetProperty("OwnerUserId").GetGuid());
+        Assert.False(g.GetProperty("IsOwner").GetBoolean());
+        Assert.Equal(2, g.GetProperty("Members").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task RemoveSharedGroupMember_Owner_RemovesWithoutLeakingTheNewCode()
+    {
+        var (group, users) = await GroupWith(api, 3);
+        using var scope = new McpToolScope(api, users[0].Id);
+
+        var result = Json(await Tools(scope).RemoveSharedGroupMember(group.Id, users[2].Id));
+
+        Assert.Equal(2, result.GetProperty("Members").GetArrayLength());
+        Assert.False(result.TryGetProperty("InviteCode", out _));
+        var after = await users[0].GetGroup(group.Id);
+        Assert.DoesNotContain(after.Members, m => m.UserId == users[2].Id);
+        Assert.NotEqual(group.InviteCode, after.InviteCode);
+    }
+
+    // Same rules as DELETE members/{id}: the service decides, the tool only reports.
+    [Fact]
+    public async Task RemoveSharedGroupMember_SameRejectionsAsRest()
+    {
+        var (group, users) = await GroupWith(api, 3);
+        await users[0].CreateExpense(group.Id, Expense(30m, users[0].Id, (users[2].Id, 30m)));
+        var (_, outsiders) = await GroupWith(api, 1);
+
+        using (var scope = new McpToolScope(api, users[1].Id))
+        {
+            Assert.StartsWith("Forbidden", Assert.IsType<string>(await Tools(scope).RemoveSharedGroupMember(group.Id, users[0].Id)));
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await users[1].Client.DeleteAsync($"/api/shared-groups/{group.Id}/members/{users[0].Id}")).StatusCode);
+        }
+        using (var scope = new McpToolScope(api, users[0].Id))
+        {
+            Assert.StartsWith("Validation", Assert.IsType<string>(await Tools(scope).RemoveSharedGroupMember(group.Id, users[2].Id)));
+            Assert.StartsWith("Validation", Assert.IsType<string>(await Tools(scope).RemoveSharedGroupMember(group.Id, users[0].Id)));
+            Assert.StartsWith("Not found", Assert.IsType<string>(await Tools(scope).RemoveSharedGroupMember(group.Id, outsiders[0].Id)));
+        }
+        using (var scope = new McpToolScope(api, outsiders[0].Id))
+            Assert.StartsWith("Not found", Assert.IsType<string>(await Tools(scope).RemoveSharedGroupMember(group.Id, users[1].Id)));
+
+        Assert.Equal(3, (await users[0].GetGroup(group.Id)).Members.Count);
+    }
 
     [Fact]
     public async Task CreateSharedExpense_EqualSplitAmongAll_RoundsToCentsAndAddsUpToTotal()
@@ -173,8 +236,8 @@ public class SharedExpenseToolsTests(ApiFactory api)
         Assert.StartsWith("Conflict", Assert.IsType<string>(await tools.CreateSharedCategory(group.Id, "mascotas")));
         Assert.IsType<SharedSettlementDto>(await tools.CreateSettlement(group.Id, users[1].Id, users[0].Id, 10m, Day));
 
-        var g = Assert.IsType<SharedGroupDetailDto>(await tools.GetSharedGroup(group.Id));
-        Assert.Empty(g.Debts);
+        var g = Json(await tools.GetSharedGroup(group.Id));
+        Assert.Equal(0, g.GetProperty("Debts").GetArrayLength());
         Assert.Equal(0m, Assert.Single(await tools.ListSharedGroups()).MyBalance);
     }
 }

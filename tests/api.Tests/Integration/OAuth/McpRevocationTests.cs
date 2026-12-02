@@ -23,8 +23,8 @@ public class McpRevocationTests(ApiFactory api)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(2, (await response.ReadData<RevokeMcpResponseDto>()).Clients);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await api.GetWithToken("/api/account", first.AccessToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await api.GetWithToken("/api/account", second.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, await api.McpStatusWithToken(first.AccessToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, await api.McpStatusWithToken(second.AccessToken));
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class McpRevocationTests(ApiFactory api)
 
         await Revoke(user);
 
-        Assert.Equal(HttpStatusCode.OK, (await api.GetWithToken("/api/account", otherTokens.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await api.McpStatusWithToken(otherTokens.AccessToken));
         Assert.Equal(HttpStatusCode.OK, (await api.RefreshOAuth(otherClient.ClientId, otherTokens.RefreshToken)).StatusCode);
     }
 
@@ -127,13 +127,13 @@ public class McpRevocationTests(ApiFactory api)
     {
         // Covers tokens whose refresh token is gone already: only iat vs McpTokensRevokedAt decides.
         var user = await api.CreateUserAsync();
-        var token = TestJwt.Create(user.Id, clientId: "some-client", issuedAt: DateTime.UtcNow.AddMinutes(-10),
-            expires: DateTime.UtcNow.AddHours(1));
-        Assert.Equal(HttpStatusCode.OK, (await api.GetWithToken("/api/account", token)).StatusCode);
+        var token = TestJwt.Create(user.Id, audience: ApiFactory.McpAudience, clientId: "some-client",
+            issuedAt: DateTime.UtcNow.AddMinutes(-10), expires: DateTime.UtcNow.AddHours(1));
+        Assert.Equal(HttpStatusCode.OK, await api.McpStatusWithToken(token));
 
         await Revoke(user);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await api.GetWithToken("/api/account", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, await api.McpStatusWithToken(token));
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public class McpRevocationTests(ApiFactory api)
 
         var (client, tokens) = await api.ConnectAsync(user);
 
-        Assert.Equal(HttpStatusCode.OK, (await api.GetWithToken("/api/account", tokens.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await api.McpStatusWithToken(tokens.AccessToken));
         Assert.Equal(HttpStatusCode.OK, (await api.RefreshOAuth(client.ClientId, tokens.RefreshToken)).StatusCode);
     }
 
@@ -166,7 +166,7 @@ public class McpRevocationTests(ApiFactory api)
 
         await user.Client.PostAsync("/api/auth/logout", null);
 
-        Assert.Equal(HttpStatusCode.OK, (await api.GetWithToken("/api/account", tokens.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await api.McpStatusWithToken(tokens.AccessToken));
         Assert.Equal(HttpStatusCode.OK, (await api.RefreshOAuth(client.ClientId, tokens.RefreshToken)).StatusCode);
     }
 }

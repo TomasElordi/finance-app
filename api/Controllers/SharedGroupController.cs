@@ -1,5 +1,7 @@
 using api.DTOs;
+using api.Infrastructure;
 using api.Services;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -20,6 +22,7 @@ public class SharedGroupController(ISharedGroupService service) : ApiControllerB
         Ok(ApiResponse<SharedGroupDetailDto>.Ok(await service.CreateGroupAsync(UserId, request)));
 
     [HttpPost("join")]
+    [EnableRateLimiting(RateLimiting.Credentials)]
     [ProducesResponseType(typeof(ApiResponse<SharedGroupDetailDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> JoinGroup([FromBody] JoinSharedGroupRequestDto request) =>
         Ok(ApiResponse<SharedGroupDetailDto>.Ok(await service.JoinGroupAsync(UserId, request)));
@@ -45,6 +48,11 @@ public class SharedGroupController(ISharedGroupService service) : ApiControllerB
         await service.LeaveGroupAsync(UserId, groupId);
         return NoContent();
     }
+
+    [HttpDelete("{groupId}/members/{memberUserId:guid}")]
+    [ProducesResponseType(typeof(ApiResponse<SharedGroupDetailDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RemoveMember([FromRoute] Guid groupId, [FromRoute] Guid memberUserId) =>
+        Ok(ApiResponse<SharedGroupDetailDto>.Ok(await service.RemoveMemberAsync(UserId, groupId, memberUserId)));
 
     [HttpGet("{groupId}/period")]
     [ProducesResponseType(typeof(ApiResponse<SharedPeriodDto>), StatusCodes.Status200OK)]

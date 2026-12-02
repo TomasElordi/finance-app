@@ -41,6 +41,9 @@ public class SharedGroupDetailDto
     public required Guid Id { get; set; }
     public required string Name { get; set; }
     public required string InviteCode { get; set; }
+    public required DateTime InviteCodeExpiresAt { get; set; }
+    public required Guid OwnerUserId { get; set; }
+    public required bool IsOwner { get; set; }
     public required List<SharedMemberDto> Members { get; set; }
     public required List<SharedCategoryDto> Categories { get; set; }
     // Fewest payments that leave everyone at zero.

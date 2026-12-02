@@ -84,6 +84,16 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
         return client;
     }
 
+    // The only protected resource is /mcp, and the tokens are always issued for it, so a
+    // client asking for any other resource is refused instead of getting a token it can't use.
+    // Omitting it is allowed: older clients don't send it.
+    public void ValidateResource(string? resource, string mcpResource)
+    {
+        if (string.IsNullOrEmpty(resource)) return;
+        if (!string.Equals(resource.TrimEnd('/'), mcpResource.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            throw new OAuthException("invalid_target", "The requested resource is not served by this authorization server.");
+    }
+
     public async Task<string> CreateAuthorizationCodeAsync(OAuthClient client, Guid userId, string redirectUri, string codeChallenge)
     {
         // Housekeeping: codes are short-lived, drop the expired ones.

@@ -11,6 +11,7 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
 {
     private const int MaxMembers = 20;
     private const int InviteCodeLength = 8;
+    internal static readonly TimeSpan InviteCodeLifetime = TimeSpan.FromDays(7);
     // No 0/O/1/I/L so codes are easy to dictate.
     private const string InviteAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static readonly string[] DefaultCategories =
@@ -51,6 +52,8 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
             Id = Guid.NewGuid(),
             Name = name,
             InviteCode = await NewInviteCodeAsync(),
+            InviteCodeExpiresAt = now.Add(InviteCodeLifetime),
+            OwnerUserId = userId,
             CreatedAt = now
         };
         group.Members.Add(new SharedGroupMember { Id = Guid.NewGuid(), GroupId = group.Id, UserId = userId, JoinedAt = now });
@@ -65,10 +68,12 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
     public async Task<SharedGroupDetailDto> JoinGroupAsync(Guid userId, JoinSharedGroupRequestDto request)
     {
         var code = (request.Code ?? "").Trim().ToUpperInvariant();
+        var now = DateTime.UtcNow;
+        // An expired code is indistinguishable from one that never existed.
         var group = await db.SharedGroups
             .Include(g => g.Members)
-            .FirstOrDefaultAsync(g => g.InviteCode == code)
-            ?? throw new NotFoundException("El código de invitación no es válido.");
+            .FirstOrDefaultAsync(g => g.InviteCode == code && g.InviteCodeExpiresAt > now)
+            ?? throw new NotFoundException("El código de invitación no es válido o venció.");
 
         if (group.Members.Any(m => m.UserId == userId))
             return await BuildDetailAsync(userId, group.Id);
@@ -106,9 +111,16 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
     {
         await EnsureMemberAsync(userId, groupId);
         var group = await db.SharedGroups.FirstAsync(g => g.Id == groupId);
-        group.InviteCode = await NewInviteCodeAsync();
+        await RotateInviteCodeAsync(group);
         await db.SaveChangesAsync();
         return await BuildDetailAsync(userId, groupId);
+    }
+
+    // Replaces the code (the old one stops working at once) and restarts its lifetime.
+    private async Task RotateInviteCodeAsync(SharedGroup group)
+    {
+        group.InviteCode = await NewInviteCodeAsync();
+        group.InviteCodeExpiresAt = DateTime.UtcNow.Add(InviteCodeLifetime);
     }
 
     // A member can only leave once their balance is settled, so nobody is left owing
@@ -129,8 +141,43 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
         if (balances.GetValueOrDefault(userId).Balance != 0m)
             throw new ValidationException("Saldá tu deuda antes de salir del grupo.");
 
+        // The group keeps an owner: the oldest remaining member takes over.
+        var group = await db.SharedGroups.FirstAsync(g => g.Id == groupId);
+        if (group.OwnerUserId == userId)
+            group.OwnerUserId = await db.SharedGroupMembers
+                .Where(m => m.GroupId == groupId && m.UserId != userId)
+                .OrderBy(m => m.JoinedAt).ThenBy(m => m.Id)
+                .Select(m => m.UserId)
+                .FirstAsync();
+
         db.SharedGroupMembers.Remove(membership);
         await db.SaveChangesAsync();
+    }
+
+    // Only the owner removes members, and only members with a zero balance, for the same
+    // reason a member can only leave once settled: a former member can't settle anymore.
+    // The invite code is rotated so the removed member can't join again with it.
+    public async Task<SharedGroupDetailDto> RemoveMemberAsync(Guid userId, Guid groupId, Guid memberUserId)
+    {
+        await EnsureMemberAsync(userId, groupId);
+        var group = await db.SharedGroups.FirstAsync(g => g.Id == groupId);
+        if (group.OwnerUserId != userId)
+            throw new ForbiddenException("Solo quien administra el grupo puede quitar miembros.");
+        if (memberUserId == userId)
+            throw new ValidationException("No podés quitarte a vos mismo: usá «Salir del grupo».");
+
+        var membership = await db.SharedGroupMembers
+            .FirstOrDefaultAsync(m => m.GroupId == groupId && m.UserId == memberUserId)
+            ?? throw new NotFoundException("Esa persona no es miembro del grupo.");
+
+        var balances = await ComputeBalancesAsync(groupId);
+        if (balances.GetValueOrDefault(memberUserId).Balance != 0m)
+            throw new ValidationException("Solo se puede quitar a alguien con el saldo en cero. Registrá antes los pagos pendientes.");
+
+        db.SharedGroupMembers.Remove(membership);
+        await RotateInviteCodeAsync(group);
+        await db.SaveChangesAsync();
+        return await BuildDetailAsync(userId, groupId);
     }
 
     // ---------- Expenses ----------
@@ -540,6 +587,9 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
             Id = group.Id,
             Name = group.Name,
             InviteCode = group.InviteCode,
+            InviteCodeExpiresAt = group.InviteCodeExpiresAt,
+            OwnerUserId = group.OwnerUserId,
+            IsOwner = group.OwnerUserId == userId,
             Members = members,
             Categories = group.Categories
                 .OrderBy(c => c.Name)

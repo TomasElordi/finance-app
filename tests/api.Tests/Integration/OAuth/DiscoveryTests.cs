@@ -14,24 +14,10 @@ public class DiscoveryTests(ApiFactory api)
     private const string ExpectedChallenge =
         "Bearer resource_metadata=\"http://localhost/.well-known/oauth-protected-resource/mcp\"";
 
-    private static HttpRequestMessage McpInitialize(string? token)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
-        {
-            Content = new StringContent(
-                """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"tests","version":"1.0"}}}""",
-                Encoding.UTF8, "application/json"),
-        };
-        request.Headers.Accept.ParseAdd("application/json");
-        request.Headers.Accept.ParseAdd("text/event-stream");
-        if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return request;
-    }
-
     [Fact]
     public async Task Mcp_WithoutToken_Returns401WithResourceMetadataChallenge()
     {
-        var response = await api.CreateClient().SendAsync(McpInitialize(null));
+        var response = await api.CreateClient().SendAsync(OAuthFlow.McpInitialize(null));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal(ExpectedChallenge, response.Headers.WwwAuthenticate.ToString());
@@ -43,7 +29,7 @@ public class DiscoveryTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var token = TestJwt.Create(user.Id, expires: DateTime.UtcNow.AddHours(-1));
 
-        var response = await api.CreateClient().SendAsync(McpInitialize(token));
+        var response = await api.CreateClient().SendAsync(OAuthFlow.McpInitialize(token));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal(ExpectedChallenge, response.Headers.WwwAuthenticate.ToString());
@@ -55,7 +41,7 @@ public class DiscoveryTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var (_, tokens) = await api.ConnectAsync(user);
 
-        var response = await api.CreateClient().SendAsync(McpInitialize(tokens.AccessToken));
+        var response = await api.CreateClient().SendAsync(OAuthFlow.McpInitialize(tokens.AccessToken));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("\"protocolVersion\"", await response.Content.ReadAsStringAsync());
@@ -68,7 +54,7 @@ public class DiscoveryTests(ApiFactory api)
         var (_, tokens) = await api.ConnectAsync(user);
         await user.Client.PostAsync("/api/auth/mcp/revoke", null);
 
-        var response = await api.CreateClient().SendAsync(McpInitialize(tokens.AccessToken));
+        var response = await api.CreateClient().SendAsync(OAuthFlow.McpInitialize(tokens.AccessToken));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal(ExpectedChallenge, response.Headers.WwwAuthenticate.ToString());
