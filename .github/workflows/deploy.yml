@@ -21,8 +21,8 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      # The investment calculations (PPC, realized gains, contribution plan) are covered by
-      # unit tests; a failing test stops the deploy.
+      # Unit tests plus integration tests against a throwaway Postgres (Docker, available on
+      # GitHub's Ubuntu runners). A failing test stops the deploy.
       - name: Test
         run: dotnet test ../tests/api.Tests
 
