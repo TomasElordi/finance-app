@@ -1000,11 +1000,19 @@ namespace api.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("invite_code");
 
+                    b.Property<DateTime>("InviteCodeExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invite_code_expires_at");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
 
                     b.HasKey("Id")
                         .HasName("pk_shared_groups");
@@ -1012,6 +1020,9 @@ namespace api.Migrations
                     b.HasIndex("InviteCode")
                         .IsUnique()
                         .HasDatabaseName("ix_shared_groups_invite_code");
+
+                    b.HasIndex("OwnerUserId")
+                        .HasDatabaseName("ix_shared_groups_owner_user_id");
 
                     b.ToTable("shared_groups", (string)null);
                 });
@@ -1444,6 +1455,18 @@ namespace api.Migrations
                     b.Navigation("Expense");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("api.Models.SharedGroup", b =>
+                {
+                    b.HasOne("api.Models.User", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_shared_groups_users_owner_user_id");
+
+                    b.Navigation("Owner");
                 });
 
             modelBuilder.Entity("api.Models.SharedGroupMember", b =>

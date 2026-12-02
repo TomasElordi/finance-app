@@ -5,7 +5,8 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace api.Infrastructure;
 
 // Per-IP limits for the anonymous endpoints that create rows or check passwords
-// (account and OAuth client registration, login, token). The counters live in memory, so on
+// (account and OAuth client registration, login, token), plus joining a shared group,
+// so invite codes can't be guessed by brute force. The counters live in memory, so on
 // Lambda each instance counts on its own: a speed bump against scripted abuse, on top of
 // API Gateway's global throttling and the per-account login lockout, not a hard quota.
 public static class RateLimiting

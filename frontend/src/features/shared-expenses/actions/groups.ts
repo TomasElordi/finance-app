@@ -20,6 +20,17 @@ export async function regenerateInviteCodeAction(groupId: string): Promise<Actio
   return runSharedRequest<SharedGroupDetail>(() => apiPath`/${groupId}/invite-code`, "POST");
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The member must be a user id: "members/me" is the leave endpoint, so anything else
+// would end up removing the caller instead.
+export async function removeMemberAction(groupId: string, memberUserId: string): Promise<ActionResult<SharedGroupDetail>> {
+  return runSharedRequest<SharedGroupDetail>(() => {
+    if (!UUID.test(memberUserId)) throw new Error("Invalid member id.");
+    return apiPath`/${groupId}/members/${memberUserId}`;
+  }, "DELETE");
+}
+
 export async function leaveGroupAction(groupId: string): Promise<ActionResult> {
   return runSharedRequest(() => apiPath`/${groupId}/members/me`, "DELETE");
 }

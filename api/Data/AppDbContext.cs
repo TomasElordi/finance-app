@@ -67,6 +67,8 @@ public class AppDbContext : DbContext
             e.Property(g => g.Name).HasMaxLength(100);
             e.Property(g => g.InviteCode).HasMaxLength(16);
             e.HasIndex(g => g.InviteCode).IsUnique();
+            e.HasIndex(g => g.OwnerUserId);
+            e.HasOne(g => g.Owner).WithMany().HasForeignKey(g => g.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SharedGroupMember>(e =>

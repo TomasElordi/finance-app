@@ -32,6 +32,11 @@ export interface SharedGroupDetail {
   id: string;
   name: string;
   inviteCode: string;
+  // ISO date (UTC). After it the code no longer works; any member can generate a new one.
+  inviteCodeExpiresAt: string;
+  // The owner can remove other members; when they leave, the oldest member takes over.
+  ownerUserId: string;
+  isOwner: boolean;
   members: SharedMember[];
   categories: SharedCategory[];
   debts: SharedDebt[];

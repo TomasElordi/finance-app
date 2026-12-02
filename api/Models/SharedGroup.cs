@@ -2,13 +2,17 @@ namespace api.Models;
 using System.ComponentModel.DataAnnotations;
 
 // A group of users that share expenses (e.g. a couple). Every member sees and edits
-// everything in the group. New members join with the invite code.
+// everything in the group. New members join with the invite code, which expires.
+// The owner (the creator, or the oldest member once the owner leaves) can remove members.
 public class SharedGroup
 {
     [Key]
     public required Guid Id { get; set; }
     public required string Name { get; set; }
     public required string InviteCode { get; set; }
+    public required DateTime InviteCodeExpiresAt { get; set; }
+    public required Guid OwnerUserId { get; set; }
+    public User Owner { get; set; } = null!;
     public required DateTime CreatedAt { get; set; }
     public ICollection<SharedGroupMember> Members { get; set; } = [];
     public ICollection<SharedCategory> Categories { get; set; } = [];

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, RefreshCw, Settings, X } from "lucide-react";
+import { Check, Copy, RefreshCw, Settings, UserMinus, X } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -16,8 +16,10 @@ import { Input } from "@/src/shared/components/ui/input";
 import { Field, FieldLabel } from "@/src/shared/components/ui/field";
 import { Separator } from "@/src/shared/components/ui/separator";
 import AlertConfirm from "@/src/shared/components/alert-confirm";
-import { SharedGroupDetail } from "../types/shared";
-import { leaveGroupAction, regenerateInviteCodeAction, renameGroupAction } from "../actions/groups";
+import { formatCurrency } from "@/src/features/accounts/utils/format";
+import { SharedGroupDetail, SharedMember } from "../types/shared";
+import { leaveGroupAction, regenerateInviteCodeAction, removeMemberAction, renameGroupAction } from "../actions/groups";
+import { inviteCodeStatus } from "../utils/invite";
 import { createCategoryAction, deleteCategoryAction } from "../actions/categories";
 import { CreateGroupForm, JoinGroupForm } from "./group-forms";
 
@@ -28,11 +30,13 @@ export default function GroupSettingsSheet({ group }: { group: SharedGroupDetail
   const [newCategory, setNewCategory] = useState("");
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const [confirm, setConfirm] = useState<"leave" | "regenerate" | null>(null);
+  const [removing, setRemoving] = useState<SharedMember | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const me = group.members.find((m) => m.isMe);
   const isLastMember = group.members.length === 1;
+  const invite = inviteCodeStatus(group.inviteCodeExpiresAt);
 
   function handleOpenChange(next: boolean) {
     if (next) {
@@ -89,12 +93,26 @@ export default function GroupSettingsSheet({ group }: { group: SharedGroupDetail
         }}
       />
       <AlertConfirm
+        open={removing !== null}
+        title={`¿Quitar a ${removing?.name ?? ""} del grupo?`}
+        description="Deja de ver el grupo. Sus gastos pasados se mantienen. Se genera un código de invitación nuevo para que no pueda volver a entrar con el actual."
+        confirmText="Quitar"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          const member = removing;
+          setRemoving(null);
+          if (member) run(() => removeMemberAction(group.id, member.userId));
+        }}
+      />
+      <AlertConfirm
         open={confirm === "leave"}
         title={isLastMember ? `¿Eliminar ${group.name}?` : `¿Salir de ${group.name}?`}
         description={
           isLastMember
             ? "Sos el único miembro: el grupo y todos sus gastos se eliminan definitivamente."
-            : "Dejás de ver el grupo. Solo podés salir si tu saldo está en cero; tus gastos pasados se mantienen para los demás."
+            : group.isOwner
+              ? "Dejás de ver el grupo y la administración pasa al miembro más antiguo. Solo podés salir si tu saldo está en cero; tus gastos pasados se mantienen para los demás."
+              : "Dejás de ver el grupo. Solo podés salir si tu saldo está en cero; tus gastos pasados se mantienen para los demás."
         }
         confirmText={isLastMember ? "Eliminar grupo" : "Salir"}
         onCancel={() => setConfirm(null)}
@@ -131,10 +149,20 @@ export default function GroupSettingsSheet({ group }: { group: SharedGroupDetail
                 Compartí el código o el link. Quien lo use tiene que tener cuenta en la app.
               </p>
               <div className="flex items-center gap-2">
-                <code className="flex-1 rounded-md bg-muted px-3 py-2 text-center font-mono text-lg tracking-widest">
+                <code
+                  className={`flex-1 rounded-md bg-muted px-3 py-2 text-center font-mono text-lg tracking-widest ${
+                    invite.expired ? "text-muted-foreground line-through" : ""
+                  }`}
+                >
                   {group.inviteCode}
                 </code>
-                <Button variant="outline" size="icon" aria-label="Copiar código" onClick={() => copy("code")}>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Copiar código"
+                  disabled={invite.expired}
+                  onClick={() => copy("code")}
+                >
                   {copied === "code" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 </Button>
                 <Button
@@ -147,10 +175,68 @@ export default function GroupSettingsSheet({ group }: { group: SharedGroupDetail
                   <RefreshCw className="h-4 w-4" />
                 </Button>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => copy("link")}>
+              {invite.expired ? (
+                <p className="text-sm text-destructive">
+                  Este código venció. Generá uno nuevo para invitar a alguien.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">{invite.label}. Al generar uno nuevo, el actual deja de funcionar.</p>
+              )}
+              <Button variant="secondary" size="sm" disabled={invite.expired} onClick={() => copy("link")}>
                 {copied === "link" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 Copiar link de invitación
               </Button>
+            </section>
+
+            <Separator />
+
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Miembros</h3>
+              <ul className="flex flex-col divide-y rounded-md border">
+                {group.members.map((m) => {
+                  const isOwner = m.userId === group.ownerUserId;
+                  const canRemove = group.isOwner && !m.isMe;
+                  const settled = m.balance === 0;
+                  return (
+                    <li key={m.userId} className="flex items-center gap-2 px-3 py-2 text-sm">
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate">
+                          {m.name}
+                          {m.isMe && <span className="text-muted-foreground"> (vos)</span>}
+                        </span>
+                        {(isOwner || !settled) && (
+                          <span className="text-xs text-muted-foreground">
+                            {[
+                              isOwner ? "Administra el grupo" : null,
+                              settled ? null : `Saldo ${formatCurrency(m.balance)}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        )}
+                      </div>
+                      {canRemove && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Quitar a ${m.name}`}
+                          title={settled ? `Quitar a ${m.name}` : "Para quitarlo, su saldo tiene que estar en cero"}
+                          className="text-destructive"
+                          disabled={isPending || !settled}
+                          onClick={() => setRemoving(m)}
+                        >
+                          <UserMinus className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {group.isOwner && group.members.length > 1 && (
+                <p className="text-xs text-muted-foreground">
+                  Solo podés quitar a alguien con el saldo en cero: registrá antes los pagos pendientes.
+                </p>
+              )}
             </section>
 
             <Separator />

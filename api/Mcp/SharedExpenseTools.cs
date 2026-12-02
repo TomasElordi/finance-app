@@ -22,9 +22,29 @@ public class SharedExpenseTools(ISharedGroupService service, IHttpContextAccesso
         => service.GetGroupsAsync(CurrentUserId);
 
     [McpServerTool(Name = "get_shared_group", ReadOnly = true)]
-    [Description("Gets a shared-expense group: its members (userId, name, isMe, total paid, total share, balance), its categories (id, name) and the simplified debts (who owes whom and how much). Use it to resolve member and category names to ids before creating expenses or settlements.")]
+    [Description("Gets a shared-expense group: its owner (ownerUserId, isOwner), its members (userId, name, isMe, total paid, total share, balance), its categories (id, name) and the simplified debts (who owes whom and how much). Use it to resolve member and category names to ids before creating expenses or settlements.")]
     public Task<object> GetSharedGroup([Description("Group id from list_shared_groups")] Guid groupId)
-        => Run(async () => (object)await service.GetGroupAsync(CurrentUserId, groupId));
+        => Run(async () => ForModel(await service.GetGroupAsync(CurrentUserId, groupId)));
+
+    [McpServerTool(Name = "remove_shared_group_member", Destructive = true)]
+    [Description("Removes another member from a shared group. Only the group owner can do it, and only when that member's balance is zero (record the pending settlements first). The invite code is replaced so the removed member can't rejoin with it. To leave the group yourself, use the web app. Confirm with the user before removing anyone.")]
+    public Task<object> RemoveSharedGroupMember(
+        [Description("Group id from list_shared_groups")] Guid groupId,
+        [Description("userId of the member to remove, from get_shared_group")] Guid memberUserId)
+        => Run(async () => ForModel(await service.RemoveMemberAsync(CurrentUserId, groupId, memberUserId)));
+
+    // The invite code lets anyone with it join the group: it's shared by people, from the
+    // web app, and never handed to the model.
+    private static object ForModel(SharedGroupDetailDto group) => new
+    {
+        group.Id,
+        group.Name,
+        group.OwnerUserId,
+        group.IsOwner,
+        group.Members,
+        group.Categories,
+        group.Debts
+    };
 
     [McpServerTool(Name = "list_shared_expenses", ReadOnly = true)]
     [Description("Lists the expenses and settlements of a shared group for one month, with the month total, each member's share and the total per category.")]

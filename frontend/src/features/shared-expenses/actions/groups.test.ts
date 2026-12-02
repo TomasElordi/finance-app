@@ -9,11 +9,13 @@ import {
   joinGroupAction,
   leaveGroupAction,
   regenerateInviteCodeAction,
+  removeMemberAction,
   renameGroupAction,
 } from "./groups";
 
 const fetchMock = vi.mocked(serverFetch);
 const G = "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b";
+const M = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
 
 describe("shared group actions", () => {
   it.each([
@@ -22,6 +24,7 @@ describe("shared group actions", () => {
     ["renameGroupAction", () => renameGroupAction(G, "Depto"), `/shared-groups/${G}`, "PUT", { name: "Depto" }],
     ["regenerateInviteCodeAction", () => regenerateInviteCodeAction(G), `/shared-groups/${G}/invite-code`, "POST", undefined],
     ["leaveGroupAction", () => leaveGroupAction(G), `/shared-groups/${G}/members/me`, "DELETE", undefined],
+    ["removeMemberAction", () => removeMemberAction(G, M), `/shared-groups/${G}/members/${M}`, "DELETE", undefined],
   ] as const)("%s calls %s with %s", async (_name, run, path, method, body) => {
     fetchMock.mockResolvedValue({ success: true, message: "", data: { id: G } });
 
@@ -41,6 +44,9 @@ describe("shared group actions", () => {
     ["renameGroupAction", () => renameGroupAction("../join", "x")],
     ["regenerateInviteCodeAction", () => regenerateInviteCodeAction("x?y")],
     ["leaveGroupAction", () => leaveGroupAction("")],
+    ["removeMemberAction (group)", () => removeMemberAction("../join", M)],
+    ["removeMemberAction (member)", () => removeMemberAction(G, "me/../..")],
+    ["removeMemberAction (me)", () => removeMemberAction(G, "me")],
   ])("%s never calls the API with an unsafe group id", async (_name, run) => {
     await run().catch(() => undefined);
     expect(fetchMock).not.toHaveBeenCalled();
