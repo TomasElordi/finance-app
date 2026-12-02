@@ -1,5 +1,5 @@
+using api.Infrastructure;
 using System.ComponentModel;
-using System.Security.Claims;
 using api.DTOs;
 using api.Exceptions;
 using api.Services;
@@ -13,7 +13,7 @@ namespace api.Mcp;
 public class BudgetTools(IBudgetService service, IHttpContextAccessor httpContextAccessor)
 {
     private Guid CurrentUserId =>
-        Guid.Parse(httpContextAccessor.HttpContext!.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
 
     [McpServerTool(Name = "get_budget", ReadOnly = true)]
     [Description("""

@@ -1,3 +1,4 @@
+using api.Exceptions;
 using api.Data;
 using api.DTOs;
 using api.Models.Enums;
@@ -18,6 +19,7 @@ public class ReportService(AppDbContext db) : IReportService
 
     public async Task<IncomeStatementDto> GetIncomeStatementAsync(Guid userId, int year, int month)
     {
+        Period.Validate(year, month);
         var periodStart = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         var periodEnd = periodStart.AddMonths(1);
 
@@ -70,6 +72,7 @@ public class ReportService(AppDbContext db) : IReportService
 
     public async Task<BalanceSheetDto> GetBalanceSheetAsync(Guid userId, int year)
     {
+        Period.ValidateYear(year);
         var cutoff = new DateTime(year + 1, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         var lines = await db.EntryLines
@@ -115,6 +118,9 @@ public class ReportService(AppDbContext db) : IReportService
     // Net expenses (debits minus credits, excluding closings) for the `months` months ending at year/month
     public async Task<List<MonthlyAmountDto>> GetExpenseTrendAsync(Guid userId, int year, int month, int months, Guid? accountId)
     {
+        Period.Validate(year, month);
+        if (months is < 1 or > 36)
+            throw new ValidationException("Months must be between 1 and 36.");
         var periodEnd = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
         var periodStart = periodEnd.AddMonths(-months);
 
@@ -145,6 +151,7 @@ public class ReportService(AppDbContext db) : IReportService
 
     public async Task<List<AccountMovementDto>> GetAccountMovementsAsync(Guid userId, Guid accountId, int year, int month)
     {
+        Period.Validate(year, month);
         var periodStart = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         var periodEnd = periodStart.AddMonths(1);
 

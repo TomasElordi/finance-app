@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using api.Mcp;
 using api.Services;
+using api.Infrastructure;
 using Serilog;
 using System.Text.Json.Serialization;
 using System.Security.Claims;
@@ -37,8 +38,6 @@ builder.Services.AddHttpClient(InvestmentQuoteService.DollarClient, c =>
 });
 builder.Services.AddScoped<IOAuthService, OAuthService>();
 builder.Services.AddScoped<ITokenRevocationService, TokenRevocationService>();
-builder.Services.AddControllers();
-
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddMcpServer()
     .WithHttpTransport()
@@ -124,7 +123,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-builder.Services.AddControllers()
+builder.Services.AddControllers(options => options.Filters.Add<ApiExceptionFilter>())
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -152,6 +151,7 @@ if (app.Environment.IsDevelopment())
 // HTTPS handled by API Gateway in Lambda
 if (!app.Environment.IsProduction()) app.UseHttpsRedirection();
 
+app.UseSerilogRequestLogging();
 app.UseAuthentication();
 app.UseAuthorization();
 

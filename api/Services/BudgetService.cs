@@ -11,6 +11,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
 {
     public async Task<List<BudgetResponseDto>> GetBudgetsAsync(Guid userId, int year, int month)
     {
+        Period.Validate(year, month);
         return await db.Budgets
             .Where(b => b.UserId == userId && b.Year == year && b.Month == month)
             .Select(b => new BudgetResponseDto
@@ -36,8 +37,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
             throw new ValidationException($"Too many budget items (max {MaxBudgetItems}).");
         foreach (var item in items)
         {
-            if (item.Month is < 1 or > 12 || item.Year is < 2000 or > 2100)
-                throw new ValidationException("Invalid period.");
+            Period.Validate(item.Year, item.Month);
             if (item.Amount < 0)
                 throw new ValidationException("Budget amount can't be negative.");
         }
@@ -100,13 +100,10 @@ public class BudgetService(AppDbContext db) : IBudgetService
 
     public async Task<bool> DeleteBudgetAsync(Guid userId, Guid budgetId)
     {
-        var budget = await db.Budgets.FirstOrDefaultAsync(b => b.Id == budgetId);
-
+        // Another user's budget is reported as missing, so ids can't be probed.
+        var budget = await db.Budgets.FirstOrDefaultAsync(b => b.Id == budgetId && b.UserId == userId);
         if (budget == null)
             return false;
-
-        if (budget.UserId != userId)
-            throw new ForbiddenException("Unauthorized.");
 
         db.Budgets.Remove(budget);
         await db.SaveChangesAsync();
@@ -115,6 +112,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
 
     public async Task<List<BudgetSummaryItemDto>> GetPeriodSummaryAsync(Guid userId, int year, int month)
     {
+        Period.Validate(year, month);
         var periodStart = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         var periodEnd = periodStart.AddMonths(1);
 
@@ -156,6 +154,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
 
     public async Task<BudgetOverviewDto> GetPeriodOverviewAsync(Guid userId, int year, int month)
     {
+        Period.Validate(year, month);
         var periodStart = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         var periodEnd = periodStart.AddMonths(1);
 
@@ -195,6 +194,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
 
     public async Task<List<BudgetResponseDto>> ReplicatePreviousMonthAsync(Guid userId, int year, int month)
     {
+        Period.Validate(year, month);
         var previous = new DateTime(year, month, 1).AddMonths(-1);
 
         var previousBudgets = await db.Budgets

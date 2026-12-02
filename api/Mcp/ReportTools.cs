@@ -1,5 +1,5 @@
+using api.Infrastructure;
 using System.ComponentModel;
-using System.Security.Claims;
 using api.Exceptions;
 using api.Services;
 using ModelContextProtocol.Server;
@@ -12,7 +12,7 @@ namespace api.Mcp;
 public class ReportTools(IReportService service, IHttpContextAccessor httpContextAccessor)
 {
     private Guid CurrentUserId =>
-        Guid.Parse(httpContextAccessor.HttpContext!.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
 
     [McpServerTool(Name = "get_income_statement", ReadOnly = true)]
     [Description("Income statement (estado de resultados) for one month: amount per income account, amount per expense account, total income, total expenses and net result. Use it to answer how much was earned or spent in a month and on what.")]
