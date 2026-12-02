@@ -45,7 +45,7 @@ public class CardIsolationTests(ApiFactory api)
 
         var response = await bob.Client.PutJson($"/api/card/items/{item.Id}", Item(amount: 1m));
 
-        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.NotFound });
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal(100m, Assert.Single((await alice.Statement(2026, 3)).Items).Amount);
     }
 
@@ -59,8 +59,8 @@ public class CardIsolationTests(ApiFactory api)
         var full = await bob.Client.DeleteAsync($"/api/card/items/{item.Id}");
         var fromMonth = await bob.Client.DeleteAsync($"/api/card/items/{item.Id}?fromYear=2026&fromMonth=6");
 
-        Assert.Contains(full.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.NotFound });
-        Assert.Contains(fromMonth.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.NotFound });
+        Assert.Equal(HttpStatusCode.NotFound, full.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, fromMonth.StatusCode);
         Assert.Single((await alice.Statement(2027, 1)).Items);
     }
 
@@ -110,7 +110,7 @@ public class CardIsolationTests(ApiFactory api)
 
         var response = await bob.Client.DeleteAsync($"/api/card/people/{ana.Id}");
 
-        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.NotFound });
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         var people = await (await alice.Client.GetAsync("/api/card/people")).ReadData<List<PersonDto>>();
         Assert.Single(people);
     }

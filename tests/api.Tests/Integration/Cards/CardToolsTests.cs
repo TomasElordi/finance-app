@@ -61,8 +61,8 @@ public class CardToolsTests(ApiFactory api)
         var update = await tools.UpdateCardItem(item.Id, 2026, 3, "Hacked", 1m, CardItemType.Expense);
         var delete = await tools.DeleteCardItem(item.Id);
 
-        Assert.StartsWith("Forbidden", Assert.IsType<string>(update));
-        Assert.StartsWith("Forbidden", Assert.IsType<string>(delete));
+        Assert.StartsWith("Not found", Assert.IsType<string>(update));
+        Assert.StartsWith("Not found", Assert.IsType<string>(delete));
         Assert.Equal(77m, Assert.Single((await alice.Statement(2026, 3)).Items).Amount);
     }
 
@@ -76,7 +76,7 @@ public class CardToolsTests(ApiFactory api)
         var tools = Tools(scope);
 
         Assert.Empty(await tools.ListCardPeople());
-        Assert.StartsWith("Forbidden", Assert.IsType<string>(await tools.DeleteCardPerson(ana.Id)));
+        Assert.StartsWith("Not found", Assert.IsType<string>(await tools.DeleteCardPerson(ana.Id)));
         Assert.IsType<PersonDto>(await tools.CreateCardPerson("Ana"));
         Assert.StartsWith("Conflict", Assert.IsType<string>(await tools.CreateCardPerson("ana")));
     }
