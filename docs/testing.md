@@ -4,7 +4,7 @@
 
 ```bash
 dotnet test tests/api.Tests                                   # todo (necesita Docker)
-dotnet test tests/api.Tests --filter "FullyQualifiedName~Unit" # solo unitarios, sin Docker
+dotnet test tests/api.Tests --filter "FullyQualifiedName!~Integration" # solo unitarios, sin Docker
 cd frontend && npm run test                                   # Vitest
 ```
 
