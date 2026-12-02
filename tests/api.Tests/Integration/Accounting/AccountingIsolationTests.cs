@@ -41,7 +41,7 @@ public class AccountingIsolationTests(ApiFactory api)
         Assert.All(accounts, x => Assert.Equal(0m, x.Balance));
     }
 
-    [Fact(Skip = "BUG: deleting another user's account returns 403, which confirms the id exists; it should be 404 like any unknown id (AccountService.cs:33-34)")]
+    [Fact]
     public async Task DeleteAccount_OtherUsersAccount_Returns404()
     {
         var (a, chartA, _, b, _) = await ArrangeAsync();

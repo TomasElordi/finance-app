@@ -198,7 +198,7 @@ public class EntryTests(ApiFactory api)
         await AssertNoEntriesAsync(user);
     }
 
-    [Fact(Skip = "BUG: amounts with more than 2 decimals (e.g. 10.005) are accepted and stored as-is; only the 0.01 minimum is checked (EntryLineRequestDto.cs:12, EntryService.cs:101)")]
+    [Fact]
     public async Task Post_AmountWithMoreThanTwoDecimals_Returns400()
     {
         var user = await api.CreateUserAsync();
@@ -307,7 +307,7 @@ public class EntryTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact(Skip = "BUG: entries dated outside 2000-2100 (e.g. 0001-01-01) are accepted, although every report and budget endpoint rejects those periods, so the entry can never be reported on its own month (EntryService.cs:92, no date validation)")]
+    [Fact]
     public async Task Post_DateOutsideSupportedRange_Returns400()
     {
         var user = await api.CreateUserAsync();

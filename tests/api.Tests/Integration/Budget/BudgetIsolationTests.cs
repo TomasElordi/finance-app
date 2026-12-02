@@ -87,7 +87,7 @@ public class BudgetIsolationTests(ApiFactory api)
         await AssertBudgetOfAUntouchedAsync(a, budgetA);
     }
 
-    [Fact(Skip = "BUG: deleting another user's budget returns 403, which confirms the id exists; it should be 404 like any unknown id (BudgetService.cs:108-109; MCP delete_budget answers \"Forbidden\" too)")]
+    [Fact]
     public async Task Delete_OtherUsersBudget_Returns404()
     {
         var (_, _, budgetA, b, _) = await ArrangeAsync();

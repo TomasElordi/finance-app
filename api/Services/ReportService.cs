@@ -152,6 +152,8 @@ public class ReportService(AppDbContext db) : IReportService
     public async Task<List<AccountMovementDto>> GetAccountMovementsAsync(Guid userId, Guid accountId, int year, int month)
     {
         Period.Validate(year, month);
+        if (!await db.Accounts.AnyAsync(a => a.Id == accountId && a.UserId == userId))
+            throw new NotFoundException("Account not found.");
         var periodStart = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         var periodEnd = periodStart.AddMonths(1);
 

@@ -157,7 +157,7 @@ public class EntryPaginationTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact(Skip = "BUG: a huge page number overflows (page - 1) * pageSize into a negative OFFSET and Postgres fails with a 500 (EntryService.cs:52; also MCP list_entries, EntryTools.cs:55)")]
+    [Fact]
     public async Task Get_HugePage_ReturnsEmptyPageNot500()
     {
         var (user, _) = await UserWithEntriesAsync(api, 1);

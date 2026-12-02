@@ -79,7 +79,7 @@ public class ReportIsolationAndMcpTests(ApiFactory api)
             Assert.Empty(await response.ReadData<List<AccountMovementDto>>());
     }
 
-    [Fact(Skip = "BUG: account-movements (and expense-trend) with another user's accountId answer 200 with an empty list instead of 404; no data leaks, but the id isn't checked against the caller (ReportService.cs:146-169, 116-126)")]
+    [Fact]
     public async Task AccountMovements_WithOtherUsersAccount_Returns404()
     {
         var (_, chartA, b, _) = await ArrangeAsync();

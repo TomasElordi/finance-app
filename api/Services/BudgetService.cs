@@ -42,6 +42,8 @@ public class BudgetService(AppDbContext db) : IBudgetService
                 throw new ValidationException("Budget amount can't be negative.");
             Money.EnsureWithinLimit(item.Amount);
         }
+        if (items.GroupBy(i => (i.AccountId, i.Year, i.Month)).Any(g => g.Count() > 1))
+            throw new ValidationException("Each account can appear only once per period.");
 
         var accountIds = items.Select(i => i.AccountId).Distinct().ToList();
 
@@ -124,17 +126,17 @@ public class BudgetService(AppDbContext db) : IBudgetService
 
         var budgetAccountIds = budgets.Select(b => b.AccountId).ToList();
 
-        // Sum of Debit entry_lines for Expense accounts in the period (Debit increases Expense accounts)
+        // Net spending per expense account: debits minus credits (refunds), the same figure the
+        // income statement shows.
         var actuals = await db.EntryLines
             .Where(el =>
                 budgetAccountIds.Contains(el.AccountId) &&
-                el.Type == EntryLineType.Debit &&
                 el.Entry.UserId == userId &&
                 !el.Entry.IsClosing &&
                 el.Entry.Date >= periodStart &&
                 el.Entry.Date < periodEnd)
             .GroupBy(el => el.AccountId)
-            .Select(g => new { AccountId = g.Key, Total = g.Sum(el => el.Amount) })
+            .Select(g => new { AccountId = g.Key, Total = g.Sum(el => el.Type == EntryLineType.Debit ? el.Amount : -el.Amount) })
             .ToDictionaryAsync(x => x.AccountId, x => x.Total);
 
         return budgets.Select(b =>
@@ -163,27 +165,25 @@ public class BudgetService(AppDbContext db) : IBudgetService
             .Where(b => b.UserId == userId && b.Year == year && b.Month == month)
             .SumAsync(b => b.Amount);
 
-        // Sum of Debit entry_lines for Expense accounts in the period (Debit increases Expense accounts)
+        // Net figures, like the income statement: expenses are debits minus credits (refunds),
+        // income is credits minus debits.
         var totalActual = await db.EntryLines
             .Where(el =>
                 el.Entry.UserId == userId &&
                 !el.Entry.IsClosing &&
                 el.Account.Nature == NatureType.Expense &&
-                el.Type == EntryLineType.Debit &&
                 el.Entry.Date >= periodStart &&
                 el.Entry.Date < periodEnd)
-            .SumAsync(el => el.Amount);
+            .SumAsync(el => el.Type == EntryLineType.Debit ? el.Amount : -el.Amount);
 
-        // Sum of Credit entry_lines for Income accounts in the period (Credit increases Income accounts)
         var totalIncome = await db.EntryLines
             .Where(el =>
                 el.Entry.UserId == userId &&
                 !el.Entry.IsClosing &&
                 el.Account.Nature == NatureType.Income &&
-                el.Type == EntryLineType.Credit &&
                 el.Entry.Date >= periodStart &&
                 el.Entry.Date < periodEnd)
-            .SumAsync(el => el.Amount);
+            .SumAsync(el => el.Type == EntryLineType.Credit ? el.Amount : -el.Amount);
 
         return new BudgetOverviewDto
         {

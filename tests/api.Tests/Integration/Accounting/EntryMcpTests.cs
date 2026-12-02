@@ -102,7 +102,7 @@ public class EntryMcpTests(ApiFactory api)
         Assert.IsType<AccountResponseDto>(result);
     }
 
-    [Fact(Skip = "BUG: REST/MCP parity - MCP create_account rejects a duplicate name but POST /api/account accepts it (EntryTools.cs:32-34 vs AccountService.cs:18-24)")]
+    [Fact]
     public async Task CreateAccount_DuplicateName_RejectedByBothRestAndMcp()
     {
         var user = await api.CreateUserAsync();
@@ -116,7 +116,7 @@ public class EntryMcpTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.Conflict, viaRest.StatusCode);
     }
 
-    [Fact(Skip = "BUG: REST/MCP parity - MCP create_account trims the name but POST /api/account stores \"  Caja  \" with the spaces, so the same account can exist twice (AccountService.cs:20 vs EntryTools.cs:29)")]
+    [Fact]
     public async Task CreateAccount_NameWithSurroundingSpaces_IsTrimmedByRestToo()
     {
         var user = await api.CreateUserAsync();
@@ -207,7 +207,7 @@ public class EntryMcpTests(ApiFactory api)
         Assert.All(await user.GetAccountsAsync(), a => Assert.Equal(0m, a.Balance));
     }
 
-    [Fact(Skip = "BUG: REST/MCP parity - REST rejects amounts below 0.01 via [Range] on the DTO, but MCP create_entry/update_entry accept 0.001 because EntryService only checks > 0 (EntryService.cs:101, 173, 242)")]
+    [Fact]
     public async Task CreateEntry_AmountBelowOneCent_RejectedByBothRestAndMcp()
     {
         var user = await api.CreateUserAsync();

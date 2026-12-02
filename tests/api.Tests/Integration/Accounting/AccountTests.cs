@@ -118,7 +118,7 @@ public class AccountTests(ApiFactory api)
         Assert.Equal(2, (await user.GetAccountsAsync()).Count);
     }
 
-    [Fact(Skip = "BUG: POST /api/account accepts a duplicate name (same nature, case-insensitive); only MCP create_account checks it (EntryTools.cs:32-34, missing in AccountService.cs:18-24)")]
+    [Fact]
     public async Task Post_DuplicateNameSameNature_Returns409()
     {
         var user = await api.CreateUserAsync();

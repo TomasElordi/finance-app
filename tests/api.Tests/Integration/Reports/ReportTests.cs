@@ -157,7 +157,7 @@ public class ReportTests(ApiFactory api)
         Assert.Equal(60m, (await IncomeStatementAsync(user, 2026, 4)).TotalExpenses);
     }
 
-    [Theory(Skip = "BUG: income-statement doesn't validate the period; month 0/13 or year 0 throw in new DateTime(...) and return 500 instead of 400 (ReportController.cs:16-30, ReportService.cs:21)")]
+    [Theory]
     [InlineData("year=2026&month=13")]
     [InlineData("year=2026&month=0")]
     [InlineData("year=0&month=1")]
@@ -297,7 +297,7 @@ public class ReportTests(ApiFactory api)
         Assert.Equal(balances[chart.Capital.Id], report.Equity.Single(l => l.AccountId == chart.Capital.Id).Amount);
     }
 
-    [Theory(Skip = "BUG: balance-sheet with year 9999 (or negative) overflows new DateTime(year + 1, ...) and returns 500 instead of 400; the endpoint has no period validation (ReportController.cs:34-47, ReportService.cs:73)")]
+    [Theory]
     [InlineData(9999)]
     [InlineData(-1)]
     public async Task BalanceSheet_InvalidYear_Returns400(int year)
@@ -442,7 +442,14 @@ public class ReportTests(ApiFactory api)
         var chart = await user.CreateChartAsync();
 
         Assert.Empty(await MovementsAsync(user, chart.Transport.Id, 2026, 3));
-        Assert.Empty(await MovementsAsync(user, Guid.NewGuid(), 2026, 3));
+    }
+
+    [Fact]
+    public async Task AccountMovements_UnknownAccount_Returns404()
+    {
+        var user = await api.CreateUserAsync();
+        var response = await user.Client.GetAsync($"/api/report/account-movements?accountId={Guid.NewGuid()}&year=2026&month=3");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]

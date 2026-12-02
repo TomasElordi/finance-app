@@ -213,7 +213,7 @@ public class BudgetTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact(Skip = "BUG: REST/MCP parity - POST /api/budget/bulk accepts the same account twice for one period (last amount wins, two result rows with the same id) while MCP set_budgets rejects it (BudgetService.cs:31-45 vs BudgetTools.cs:69-70)")]
+    [Fact]
     public async Task Upsert_SameAccountTwiceInOnePeriod_Returns400()
     {
         var user = await api.CreateUserAsync();
@@ -237,7 +237,7 @@ public class BudgetTests(ApiFactory api)
         Assert.True((await GetBudgetsAsync(user, 2026, 3)).Count <= 1);
     }
 
-    [Fact(Skip = "BUG: GET /api/budget accepts an invalid period (month=13) and returns 200 with an empty list, while MCP list_budgets rejects it (BudgetController.cs:17-31, no period validation)")]
+    [Fact]
     public async Task Get_InvalidPeriod_Returns400()
     {
         var user = await api.CreateUserAsync();
@@ -402,7 +402,7 @@ public class BudgetTests(ApiFactory api)
         Assert.Equal(500m, overview.TotalIncome);
     }
 
-    [Fact(Skip = "BUG: budget actuals only add debits, so a refund (credit to the expense account) or a reversed income isn't netted; the income statement for the same month shows a different figure (BudgetService.cs:129-139, 167-186)")]
+    [Fact]
     public async Task SummaryAndOverview_NetRefundsLikeTheIncomeStatement()
     {
         var user = await api.CreateUserAsync();
@@ -420,7 +420,7 @@ public class BudgetTests(ApiFactory api)
         Assert.Equal(50m, overview.TotalActual);
     }
 
-    [Theory(Skip = "BUG: summary/overview/replicate-previous with an invalid period (month 0/13, year 0) throw in new DateTime(...) and return 500 instead of 400 (BudgetService.cs:118, 159, 198; no validation in BudgetController.cs:82-137)")]
+    [Theory]
     [InlineData("/api/budget/summary?year=2026&month=13")]
     [InlineData("/api/budget/summary")]
     [InlineData("/api/budget/overview?year=2026&month=0")]
@@ -493,7 +493,7 @@ public class BudgetTests(ApiFactory api)
         Assert.Equal(50m, Assert.Single(await GetBudgetsAsync(user, 2026, 4)).Amount);
     }
 
-    [Theory(Skip = "BUG: replicate-previous with an invalid period throws in new DateTime(year, month, 1) and returns 500 instead of 400 (BudgetService.cs:198)")]
+    [Theory]
     [InlineData(2026, 13)]
     [InlineData(2026, 0)]
     [InlineData(0, 5)]
