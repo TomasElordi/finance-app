@@ -128,7 +128,7 @@ public class IncomeTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact(Skip = "BUG: AddIncomeAsync never checks Enum.IsDefined(request.Type) (InvestmentService.cs:339-368), and the enum converter accepts integers, so {\"type\": 99} is stored as an income of a type that doesn't exist. Trades do check it (InvestmentService.cs:409).")]
+    [Fact]
     public async Task AddIncome_TypeAsUndefinedNumber_Returns400()
     {
         var user = await api.CreateUserAsync();

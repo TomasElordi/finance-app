@@ -392,7 +392,7 @@ public class IolQuoteTests(ApiFactory api)
         Assert.Empty(iol.QuoteRequests);
     }
 
-    [Fact(Skip = "BUG: a 200 from IOL's /token that isn't JSON (an HTML maintenance page, a proxy error) makes JsonDocument.Parse throw a JsonException that GetIolTokenAsync doesn't catch (InvestmentQuoteService.cs:167), so the endpoint answers 500 instead of a ValidationException.")]
+    [Fact]
     public async Task FetchFromIol_TokenResponseNotJson_ThrowsValidation()
     {
         var user = await api.CreateUserAsync();
@@ -405,7 +405,7 @@ public class IolQuoteTests(ApiFactory api)
         await Assert.ThrowsAsync<ValidationException>(() => iol.FetchAsync(user.Id));
     }
 
-    [Fact(Skip = "BUG: an access_token that isn't a string (e.g. a number) makes JsonElement.GetString throw InvalidOperationException, which GetIolTokenAsync doesn't catch (InvestmentQuoteService.cs:168), so the endpoint answers 500.")]
+    [Fact]
     public async Task FetchFromIol_AccessTokenNotAString_ThrowsValidation()
     {
         var user = await api.CreateUserAsync();
@@ -461,7 +461,7 @@ public class IolQuoteTests(ApiFactory api)
 
     // IOL answering 200 with JSON of an unexpected shape is the same as no price for that
     // symbol: the rest of the holdings must still be updated.
-    [Theory(Skip = "BUG: GetIolLastPriceAsync only catches HttpRequest/TaskCanceled/JsonException; a quote whose root isn't an object or whose ultimoPrecio isn't a number makes TryGetProperty/TryGetDecimal throw InvalidOperationException (InvestmentQuoteService.cs:187), which fails the whole fetch with a 500 instead of reporting that symbol.")]
+    [Theory]
     [InlineData("""{"ultimoPrecio": "123", "moneda": "peso_Argentino"}""")]
     [InlineData("""{"ultimoPrecio": null}""")]
     [InlineData("""[]""")]
@@ -481,7 +481,7 @@ public class IolQuoteTests(ApiFactory api)
         Assert.Equal("WEIRD", Assert.Single(result.NotFound).Ticker);
     }
 
-    [Theory(Skip = "BUG: GetCclRateAsync only catches HttpRequest/TaskCanceled/JsonException; a dolarapi answer whose root isn't an object or whose venta isn't a number throws InvalidOperationException (InvestmentQuoteService.cs:224), failing the whole fetch with a 500 instead of falling back to the portfolio rate.")]
+    [Theory]
     [InlineData("""{"venta": "1200"}""")]
     [InlineData("""{"venta": null}""")]
     [InlineData("""[]""")]

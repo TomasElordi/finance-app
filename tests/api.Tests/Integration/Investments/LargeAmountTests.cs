@@ -4,10 +4,10 @@ using static api.Tests.Integration.Investments.InvestmentApi;
 
 namespace api.Tests.Integration.Investments;
 
-// Absurd prices, quantities and amounts. There's no upper limit today; whatever the API
-// decides (accept or reject with 400), it must never answer 500, and the portfolio must
-// stay readable afterwards: a value that breaks every later GET locks the user out of
-// their own investments.
+// Absurd prices, quantities and amounts. Values above Money.Max and dollar rates below
+// InvestmentService.MinUsdRate are rejected with 400; the API must never answer 500, and the
+// portfolio must stay readable afterwards: a value that breaks every later GET locks the
+// user out of their own investments.
 [Collection(ApiCollection.Name)]
 public class LargeAmountTests(ApiFactory api)
 {
@@ -24,7 +24,7 @@ public class LargeAmountTests(ApiFactory api)
         AssertNotServerError(activity, "GET activity");
     }
 
-    [Fact(Skip = "BUG: no upper limit on trade quantity/price; quantity x PriceUsd overflows decimal in Recalculate (InvestmentService.cs:439) and the endpoint answers 500.")]
+    [Fact]
     public async Task AddTrade_HugeQuantityAndPrice_IsNotAServerError()
     {
         var user = await api.CreateUserAsync();
@@ -48,7 +48,7 @@ public class LargeAmountTests(ApiFactory api)
         await AssertPortfolioStillReadableAsync(user);
     }
 
-    [Fact(Skip = "BUG: no upper limit on trade price; PriceArs / UsdRate overflows decimal in NewTrade (InvestmentService.cs:421) and the endpoint answers 500.")]
+    [Fact]
     public async Task AddTrade_TinyRate_IsNotAServerError()
     {
         var user = await api.CreateUserAsync();
@@ -60,7 +60,7 @@ public class LargeAmountTests(ApiFactory api)
         await AssertPortfolioStillReadableAsync(user);
     }
 
-    [Fact(Skip = "BUG: no upper limit on the trade fee; FeeArs / UsdRate overflows decimal in NewTrade (InvestmentService.cs:423) and the endpoint answers 500.")]
+    [Fact]
     public async Task AddTrade_HugeFee_IsNotAServerError()
     {
         var user = await api.CreateUserAsync();
@@ -72,7 +72,7 @@ public class LargeAmountTests(ApiFactory api)
         await AssertPortfolioStillReadableAsync(user);
     }
 
-    [Fact(Skip = "BUG: no upper limit on the holding price; PriceArs / rate overflows decimal in BuildPortfolio (InvestmentService.cs:650). The value is saved before the portfolio is built, so every later GET /api/investments also answers 500 and the user is locked out of their portfolio.")]
+    [Fact]
     public async Task CreateHolding_MaxDecimalPrice_IsNotAServerError()
     {
         var user = await api.CreateUserAsync();
@@ -102,12 +102,12 @@ public class LargeAmountTests(ApiFactory api)
         await AssertPortfolioStillReadableAsync(user);
     }
 
-    [Fact(Skip = "BUG: no upper limit on bulk prices nor lower limit on the rate; PriceArs / rate overflows decimal in BuildPortfolio (InvestmentService.cs:650). The value is saved before the portfolio is built, so every later GET /api/investments also answers 500 and the user is locked out of their portfolio.")]
+    [Fact]
     public async Task UpdatePrices_HugePriceAndTinyRate_IsNotAServerError()
     {
         var user = await api.CreateUserAsync();
         var (_, holding) = await user.CreateGroupAndHoldingAsync(usdRate: 1000);
-        await user.TradeAsync(holding.Id, "Buy", Huge, 1000);
+        await user.TradeAsync(holding.Id, "Buy", 1_000_000_000m, 1000);
 
         var response = await user.Client.PutJson($"{Base}/prices", new
         {
@@ -115,11 +115,11 @@ public class LargeAmountTests(ApiFactory api)
             prices = new[] { new { holdingId = holding.Id, priceArs = Huge } },
         });
 
-        AssertNotServerError(response, "PUT prices");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         await AssertPortfolioStillReadableAsync(user);
     }
 
-    [Fact(Skip = "BUG: no upper limit on targetAmountUsd; target x TargetPercent overflows decimal in BuildPortfolio (InvestmentService.cs:679). The value is saved before the portfolio is built, so every later GET /api/investments also answers 500 and the user is locked out of their portfolio.")]
+    [Fact]
     public async Task UpdatePortfolio_MaxDecimalTargetWithAHoldingAt100Percent_IsNotAServerError()
     {
         var user = await api.CreateUserAsync();
@@ -145,7 +145,7 @@ public class LargeAmountTests(ApiFactory api)
         await AssertPortfolioStillReadableAsync(user);
     }
 
-    [Fact(Skip = "BUG: no upper limit on income amounts; the SQL SUM of AmountUsd in GetPortfolioAsync (InvestmentService.cs:27-31) exceeds decimal and can't be read back. The value is saved before the portfolio is built, so every later GET /api/investments also answers 500 and the user is locked out of their portfolio.")]
+    [Fact]
     public async Task AddIncome_MaxDecimalInUsdTwice_IsNotAServerError()
     {
         var user = await api.CreateUserAsync();
@@ -159,7 +159,7 @@ public class LargeAmountTests(ApiFactory api)
         await AssertPortfolioStillReadableAsync(user);
     }
 
-    [Fact(Skip = "BUG: no upper limit on income amounts; Amount / UsdRate overflows decimal in AddIncomeAsync (InvestmentService.cs:357) and the endpoint answers 500.")]
+    [Fact]
     public async Task AddIncome_MaxDecimalInArsAtATinyRate_IsNotAServerError()
     {
         var user = await api.CreateUserAsync();
@@ -198,7 +198,11 @@ public class LargeAmountTests(ApiFactory api)
     public async Task Simulate_MaxAmountInArsAtATinyRate_IsNotAServerError()
     {
         var user = await api.CreateUserAsync();
-        await user.SetPortfolioAsync(0.0001m);
+        var tinyRate = await user.Client.PutJson($"{Base}/portfolio", new { targetAmountUsd = 0, usdRate = 0.0001m });
+        Assert.Equal(HttpStatusCode.BadRequest, tinyRate.StatusCode);
+
+        // Smallest rate allowed, cheapest price, largest amount.
+        await user.SetPortfolioAsync(0.01m);
         var group = await user.CreateGroupAsync();
         await user.CreateHoldingAsync(group.Id, priceArs: 0.0001m, targetPercent: 100);
 

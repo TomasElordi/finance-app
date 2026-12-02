@@ -347,8 +347,10 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
         if (request.Amount <= 0)
             throw new ValidationException("The amount must be greater than zero.");
         Money.EnsureWithinLimit(request.Amount);
+        if (!Enum.IsDefined(request.Type))
+            throw new ValidationException("Invalid income type.");
         if (request.UsdRate is { } incomeRate)
-            Money.EnsureWithinLimit(incomeRate, "The dollar rate");
+            ValidateRate(incomeRate);
         var currency = request.Currency?.Trim().ToUpperInvariant();
         decimal amountUsd;
         decimal? amountArs = null, rate = null;
@@ -504,10 +506,14 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
         return portfolio;
     }
 
+    // Pesos per dollar. Prices are stored in ARS and divided by this rate, so a near-zero rate
+    // would turn any price into an astronomical USD value (and overflow the totals).
+    internal const decimal MinUsdRate = 0.01m;
+
     private static void ValidateRate(decimal usdRate)
     {
-        if (usdRate <= 0)
-            throw new ValidationException("The dollar rate must be greater than zero.");
+        if (usdRate < MinUsdRate)
+            throw new ValidationException($"The dollar rate must be at least {MinUsdRate}.");
         Money.EnsureWithinLimit(usdRate, "The dollar rate");
     }
 

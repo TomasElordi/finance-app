@@ -164,10 +164,23 @@ public class InvestmentQuoteService(
                 logger.LogWarning("IOL token request returned {Status}", (int)response.StatusCode);
                 throw new ValidationException("IOL no respondió correctamente. Probá de nuevo en un rato.");
             }
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            return json.RootElement.TryGetProperty("access_token", out var t) && t.GetString() is { Length: > 0 } token
-                ? token
-                : throw new ValidationException("IOL no devolvió un token.");
+            JsonDocument json;
+            try
+            {
+                json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            }
+            catch (JsonException)
+            {
+                throw new ValidationException("IOL no devolvió un token.");
+            }
+            using (json)
+            {
+                return json.RootElement.ValueKind == JsonValueKind.Object &&
+                       json.RootElement.TryGetProperty("access_token", out var t) &&
+                       t.ValueKind == JsonValueKind.String && t.GetString() is { Length: > 0 } token
+                    ? token
+                    : throw new ValidationException("IOL no devolvió un token.");
+            }
         }
     }
 
@@ -184,7 +197,7 @@ public class InvestmentQuoteService(
             if (!response.IsSuccessStatusCode)
                 return (null, false, $"IOL respondió {(int)response.StatusCode}");
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            if (!json.RootElement.TryGetProperty("ultimoPrecio", out var p) || !p.TryGetDecimal(out var price) || price <= 0)
+            if (PositiveNumber(json.RootElement, "ultimoPrecio") is not { } price)
                 return (null, false, "IOL no tiene precio para ese símbolo");
             var currency = QuoteCurrency(json.RootElement);
             if (currency == IolCurrency.Unknown)
@@ -197,6 +210,16 @@ public class InvestmentQuoteService(
             return (null, false, "Error al consultar IOL");
         }
     }
+
+    // A positive number at root.name, or null for any other shape: external APIs change, and
+    // an unexpected answer must be reported per holding instead of failing the whole fetch.
+    internal static decimal? PositiveNumber(JsonElement root, string name) =>
+        root.ValueKind == JsonValueKind.Object &&
+        root.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.Number &&
+        value.TryGetDecimal(out var number) && number > 0
+            ? number
+            : null;
 
     internal enum IolCurrency { Ars, Usd, Unknown }
 
@@ -221,9 +244,7 @@ public class InvestmentQuoteService(
         {
             var client = httpClientFactory.CreateClient(DollarClient);
             using var json = JsonDocument.Parse(await client.GetStringAsync("v1/dolares/contadoconliqui"));
-            return json.RootElement.TryGetProperty("venta", out var v) && v.TryGetDecimal(out var rate) && rate > 0
-                ? rate
-                : null;
+            return PositiveNumber(json.RootElement, "venta") is { } rate && rate >= InvestmentService.MinUsdRate ? rate : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
