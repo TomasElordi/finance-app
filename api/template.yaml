@@ -10,8 +10,10 @@ Globals:
         POSTGRES_HOST: "aws-1-us-east-1.pooler.supabase.com"
         POSTGRES_PORT: "5432"
         POSTGRES_DB: postgres
-        POSTGRES_USER: !Sub "postgres.${SupabaseProjectRef}"
-        POSTGRES_PASSWORD: !Ref PostgresPassword
+        # Least-privilege role (api/Database/app-role.sql): rows only, no DDL. Migrations
+        # run in the deploy workflow with another role, never from the Lambda.
+        POSTGRES_USER: !Sub "${PostgresAppUser}.${SupabaseProjectRef}"
+        POSTGRES_PASSWORD: !Ref PostgresAppPassword
         Jwt__Key: !Ref JwtKey
         Jwt__Issuer: !Ref JwtIssuer
         Jwt__Audience: !Ref JwtAudience
@@ -29,10 +31,14 @@ Parameters:
   SupabaseProjectRef:
     Type: String
     Description: "El ID de tu proyecto Supabase (lo encontras en Settings → General)"
-  PostgresPassword:
+  PostgresAppUser:
+    Type: String
+    Default: finance_app
+    Description: "Rol de la app en Supabase (api/Database/app-role.sql)"
+  PostgresAppPassword:
     Type: String
     NoEcho: true
-    Description: "Settings → Database → Database password"
+    Description: "Contraseña del rol de la app"
   JwtKey:
     Type: String
     NoEcho: true

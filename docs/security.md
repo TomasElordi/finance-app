@@ -8,6 +8,12 @@ El repo es público. Todo lo que se commitea queda en el historial para siempre.
 - En producción, los secretos llegan como secrets de GitHub → parámetros `NoEcho` de SAM → variables de entorno del Lambda. `appsettings.json` solo tiene placeholders vacíos.
 - Los tests usan su propia DB (Docker) y su propia clave JWT. Ningún test puede depender del `.env` local.
 
+## Base de datos
+
+- La API se conecta como `finance_app` (`api/Database/app-role.sql`): `SELECT`/`INSERT`/`UPDATE`/`DELETE` sobre las tablas de `public`, sin DDL, sin `TRUNCATE` y sin acceso a `__EFMigrationsHistory`. Su contraseña es el secret `POSTGRES_APP_PASSWORD`.
+- El rol dueño (`postgres`, secret `POSTGRES_PASSWORD`) solo lo usa el workflow de deploy para migrar. Nunca llega al Lambda.
+- Supabase activa RLS en todas las tablas (`ensure_rls`), sin policies, para bloquear su API pública (`anon`/`authenticated`). `finance_app` tiene `BYPASSRLS`: la separación entre usuarios la hace la app filtrando por `UserId`. Pendiente: policies de RLS por usuario.
+
 ## Autenticación y autorización
 
 - Todo controller con datos de usuario lleva `[Authorize]`. Los endpoints anónimos (login, registro, OAuth, well-known) son excepciones explícitas.

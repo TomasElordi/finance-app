@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The same script that sets up the app's role in Supabase. -->
+    <None Include="..\..\api\Database\app-role.sql" Link="Database\app-role.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\api\api.csproj" />
   </ItemGroup>
 

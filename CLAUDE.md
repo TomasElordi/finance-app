@@ -12,12 +12,12 @@ App de finanzas personales: contabilidad por partida doble, presupuestos, tarjet
 
 ```bash
 dotnet build api
-dotnet test tests/api.Tests          # necesita Docker corriendo (usa la imagen postgres:16)
+dotnet test tests/api.Tests          # necesita Docker corriendo (usa la imagen postgres:17)
 cd frontend && npm run lint && npm run test && npx tsc --noEmit
 cd api && dotnet ef migrations add <Nombre>
 ```
 
-Un push a `main` que toque `api/**` o `tests/**` despliega a producción (`.github/workflows/deploy.yml`) y aplica las migraciones al arrancar. Trabajá siempre en una rama.
+Un push a `main` que toque `api/**` o `tests/**` despliega a producción (`.github/workflows/deploy.yml`) y aplica las migraciones en el workflow, antes de subir el código. Trabajá siempre en una rama.
 
 ## Reglas que hay que respetar
 
