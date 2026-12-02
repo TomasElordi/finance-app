@@ -71,7 +71,7 @@ public class InvestmentQuoteService(
         var quotes = results.Select(r =>
         {
             if (r.Price is not > 0)
-                return (r.Id, r.Ticker, r.Symbol, PriceArs: (decimal?)null, QuotedUsd: (decimal?)null, Reason: r.Reason ?? "Sin precio");
+                return (r.Id, r.Ticker, r.Symbol, PriceArs: (decimal?)null, QuotedUsd: (decimal?)null, Reason: (string?)(r.Reason ?? "Sin precio"));
             if (!r.InUsd)
                 return (r.Id, r.Ticker, r.Symbol, PriceArs: r.Price, QuotedUsd: null, Reason: null);
             return rate > 0
