@@ -1,9 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useState } from "react";
 import { createEntryAction } from "@/src/features/entries/actions/create-entry";
 import { CreateEntryActionState } from "@/src/features/entries/types/create-entry-action-state";
-import { Account } from "@/src/features/accounts/types/account";
 import {
   Sheet,
   SheetContent,
@@ -37,12 +36,16 @@ export default function CreateEntrySheet() {
     initialState,
   );
 
-  useEffect(() => {
+  // React to a new action result while rendering (instead of setState in an effect):
+  // https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
+  const [handledState, setHandledState] = useState(state);
+  if (state !== handledState) {
+    setHandledState(state);
     if (state.status === "success") {
-      setOpen(false);
-      setResetKey((k) => k + 1);
+    setOpen(false);
+    setResetKey((k) => k + 1);
     }
-  }, [state]);
+  }
 
   const titleError = state.status === "error" && !!state.errors.title;
   const dateError = state.status === "error" && !!state.errors.date;

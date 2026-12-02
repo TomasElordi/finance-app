@@ -1,5 +1,5 @@
+using api.Infrastructure;
 using System.ComponentModel;
-using System.Security.Claims;
 using api.DTOs;
 using api.Exceptions;
 using api.Models.Enums;
@@ -16,7 +16,7 @@ namespace api.Mcp;
 public class InvestmentTools(IInvestmentService service, IHttpContextAccessor httpContextAccessor)
 {
     private Guid CurrentUserId =>
-        Guid.Parse(httpContextAccessor.HttpContext!.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
 
     private const string MoneyNote =
         "Prices are in ARS as quoted by the broker; every value, cost and gain is in USD at the portfolio's dollar rate (usdRate, ARS per USD). The average cost (PPC) is in USD, computed from the trades at each trade day's rate.";

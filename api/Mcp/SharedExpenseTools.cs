@@ -1,5 +1,5 @@
+using api.Infrastructure;
 using System.ComponentModel;
-using System.Security.Claims;
 using api.DTOs;
 using api.Exceptions;
 using api.Services;
@@ -14,7 +14,7 @@ namespace api.Mcp;
 public class SharedExpenseTools(ISharedGroupService service, IHttpContextAccessor httpContextAccessor)
 {
     private Guid CurrentUserId =>
-        Guid.Parse(httpContextAccessor.HttpContext!.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
 
     [McpServerTool(Name = "list_shared_groups", ReadOnly = true)]
     [Description("Lists the shared-expense groups (gastos en común) the current user belongs to, with the member names and the user's balance in each (positive: the others owe the user; negative: the user owes). Start here to get the groupId the other shared-expense tools need.")]
@@ -165,6 +165,8 @@ public class SharedExpenseTools(ISharedGroupService service, IHttpContextAccesso
     private static List<SharedSplitRequestDto> BuildSplits(decimal total, string splitMode, List<ShareInput>? shares, List<Guid> memberIds)
     {
         shares ??= [];
+        // Checked before converting to cents: the service validates it too, but too late for the cast.
+        Money.EnsureWithinLimit(total, "El total");
         var totalCents = (long)decimal.Round(total * 100m);
         List<(Guid UserId, decimal Weight)> weights = splitMode.Trim().ToLowerInvariant() switch
         {

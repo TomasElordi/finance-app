@@ -29,9 +29,5 @@ public static class McpErrors
         }
     }
 
-    public static void ValidatePeriod(int year, int month)
-    {
-        if (month is < 1 or > 12 || year is < 2000 or > 2100)
-            throw new ValidationException("Invalid period: month must be 1-12 and year between 2000 and 2100.");
-    }
+    public static void ValidatePeriod(int year, int month) => api.Services.Period.Validate(year, month);
 }

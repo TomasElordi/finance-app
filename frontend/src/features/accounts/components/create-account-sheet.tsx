@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { createAccountAction } from "@/src/features/accounts/actions/create-account";
 import { CreateAccountActionState } from "@/src/features/accounts/types/create-account-action-state";
 import { NatureType } from "@/src/features/accounts/types/account";
@@ -37,11 +37,15 @@ export default function CreateAccountSheet() {
     initialState,
   );
 
-  useEffect(() => {
+  // React to a new action result while rendering (instead of setState in an effect):
+  // https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
+  const [handledState, setHandledState] = useState(state);
+  if (state !== handledState) {
+    setHandledState(state);
     if (state.status === "success") {
-      setOpen(false);
+    setOpen(false);
     }
-  }, [state]);
+  }
 
   const nameError = state.status === "error" && !!state.errors.name;
   const natureError = state.status === "error" && !!state.errors.nature;

@@ -49,7 +49,7 @@ public class EntryService(AppDbContext db) : IEntryService
         var entries = await query
             .OrderByDescending(e => e.Date)
             .ThenByDescending(e => e.Id)
-            .Skip((page - 1) * pageSize)
+            .Skip((int)Math.Min((long)(page - 1) * pageSize, int.MaxValue))
             .Take(pageSize)
             .Include(e => e.EntryLines)
             .ToListAsync();
@@ -89,7 +89,7 @@ public class EntryService(AppDbContext db) : IEntryService
         var entry = new Entry
         {
             Id = Guid.NewGuid(),
-            Date = DateTime.SpecifyKind(dto.Date.UtcDateTime, DateTimeKind.Utc),
+            Date = ValidateDate(dto.Date),
             Title = dto.Title,
             UserId = userId,
             Description = dto.Description
@@ -98,8 +98,7 @@ public class EntryService(AppDbContext db) : IEntryService
         decimal sum = 0;
         foreach (var lineDto in dto.EntryLines)
         {
-            if (lineDto.Amount <= 0)
-                throw new ValidationException("Amount must be greater than 0.");
+            ValidateAmount(lineDto.Amount);
 
             var line = new EntryLine { Id = Guid.NewGuid(), AccountId = lineDto.AccountId, Amount = lineDto.Amount, Type = lineDto.Type, EntryId = entry.Id };
             sum += lineDto.Type == EntryLineType.Credit ? lineDto.Amount : -lineDto.Amount;
@@ -158,7 +157,7 @@ public class EntryService(AppDbContext db) : IEntryService
             var entry = new Entry
             {
                 Id = Guid.NewGuid(),
-                Date = DateTime.SpecifyKind(dto.Date.UtcDateTime, DateTimeKind.Utc),
+                Date = ValidateDate(dto.Date),
                 Title = dto.Title,
                 UserId = userId,
                 Description = dto.Description
@@ -172,6 +171,7 @@ public class EntryService(AppDbContext db) : IEntryService
 
                 if (lineDto.Amount <= 0)
                     throw new ValidationException($"El asiento en la posición {position} tiene un monto inválido.");
+                ValidateAmount(lineDto.Amount);
 
                 var line = new EntryLine { Id = Guid.NewGuid(), AccountId = lineDto.AccountId, Amount = lineDto.Amount, Type = lineDto.Type, EntryId = entry.Id };
                 sum += lineDto.Type == EntryLineType.Credit ? lineDto.Amount : -lineDto.Amount;
@@ -239,8 +239,7 @@ public class EntryService(AppDbContext db) : IEntryService
         var newLines = new List<EntryLine>();
         foreach (var lineDto in dto.EntryLines)
         {
-            if (lineDto.Amount <= 0)
-                throw new ValidationException("Amount must be greater than 0.");
+            ValidateAmount(lineDto.Amount);
 
             sum += lineDto.Type == EntryLineType.Credit ? lineDto.Amount : -lineDto.Amount;
             newLines.Add(new EntryLine { Id = Guid.NewGuid(), AccountId = lineDto.AccountId, Amount = lineDto.Amount, Type = lineDto.Type, EntryId = entry.Id });
@@ -257,7 +256,7 @@ public class EntryService(AppDbContext db) : IEntryService
 
             entry.Title = dto.Title;
             entry.Description = dto.Description;
-            entry.Date = DateTime.SpecifyKind(dto.Date.UtcDateTime, DateTimeKind.Utc);
+            entry.Date = ValidateDate(dto.Date);
 
             db.EntryLines.RemoveRange(entry.EntryLines);
             db.EntryLines.AddRange(newLines);
@@ -405,5 +404,23 @@ public class EntryService(AppDbContext db) : IEntryService
         }
 
         return new EntryResponseDto { Id = entry.Id, Date = entry.Date, Title = entry.Title, Description = entry.Description, EntryLines = entry.EntryLines.Adapt<List<EntryLineResponseDto>>() };
+    }
+
+    // Also called for MCP input, which skips the DTO annotations.
+    internal static void ValidateAmount(decimal amount)
+    {
+        if (amount <= 0)
+            throw new ValidationException("Amount must be greater than 0.");
+        Money.EnsureWithinLimit(amount);
+        if (decimal.Round(amount, 2) != amount)
+            throw new ValidationException("Amounts can't have more than 2 decimals.");
+    }
+
+    internal static DateTime ValidateDate(DateTimeOffset date)
+    {
+        var utc = DateTime.SpecifyKind(date.UtcDateTime, DateTimeKind.Utc);
+        if (utc.Year is < Period.MinYear or > Period.MaxYear)
+            throw new ValidationException($"The date must be between {Period.MinYear} and {Period.MaxYear}.");
+        return utc;
     }
 }

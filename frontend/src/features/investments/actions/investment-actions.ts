@@ -18,9 +18,12 @@ import {
 
 export type InvestmentActionState = ActionState<Record<string, never>>;
 
-async function send(path: string, method: string, body?: unknown): Promise<InvestmentActionState> {
+// `path` may be a function so that apiPath (which throws on an unsafe id) runs inside the
+// try: a bad id must come back as { status: "error" }, like any other failure.
+async function send(path: string | (() => string), method: string, body?: unknown): Promise<InvestmentActionState> {
   try {
-    const response = await serverFetch<ApiResponse<unknown> | null>(path, {
+    const url = typeof path === "function" ? path() : path;
+    const response = await serverFetch<ApiResponse<unknown> | null>(url, {
       method,
       auth: true,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -47,22 +50,22 @@ export async function updatePricesAction(input: InvestmentPricesInput) {
 
 export async function saveGroupAction(input: InvestmentGroupInput, id?: string) {
   return id
-    ? send(apiPath`/investments/groups/${id}`, "PUT", input)
+    ? send(() => apiPath`/investments/groups/${id}`, "PUT", input)
     : send("/investments/groups", "POST", input);
 }
 
 export async function deleteGroupAction(id: string) {
-  return send(apiPath`/investments/groups/${id}`, "DELETE");
+  return send(() => apiPath`/investments/groups/${id}`, "DELETE");
 }
 
 export async function saveHoldingAction(input: InvestmentHoldingInput, id?: string) {
   return id
-    ? send(apiPath`/investments/holdings/${id}`, "PUT", input)
+    ? send(() => apiPath`/investments/holdings/${id}`, "PUT", input)
     : send("/investments/holdings", "POST", input);
 }
 
 export async function deleteHoldingAction(id: string) {
-  return send(apiPath`/investments/holdings/${id}`, "DELETE");
+  return send(() => apiPath`/investments/holdings/${id}`, "DELETE");
 }
 
 // A what-if computed by the API (same logic the MCP tool uses); nothing is saved.
@@ -90,7 +93,7 @@ export async function addTradeAction(holdingId: string, input: TradeInput) {
 }
 
 export async function deleteTradeAction(id: string) {
-  return send(apiPath`/investments/trades/${id}`, "DELETE");
+  return send(() => apiPath`/investments/trades/${id}`, "DELETE");
 }
 
 export async function addIncomeAction(input: IncomeInput) {
@@ -98,7 +101,7 @@ export async function addIncomeAction(input: IncomeInput) {
 }
 
 export async function deleteIncomeAction(id: string) {
-  return send(apiPath`/investments/incomes/${id}`, "DELETE");
+  return send(() => apiPath`/investments/incomes/${id}`, "DELETE");
 }
 
 // Read on demand when a holding's activity sheet opens (not part of the page data).

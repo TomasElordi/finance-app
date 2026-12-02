@@ -4,20 +4,6 @@ import { apiBaseUrl } from "./envs";
 import { ApiResponse } from "../types/api";
 import { session } from "./session";
 
-export async function apiFetch<T>(path: string, options?: RequestInit) {
-  const res = await fetch(`/api${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options?.headers,
-    },
-  });
-
-  if (!res.ok) throw new Error("Error en la petición");
-
-  return res.json();
-}
-
 interface FetchOptions extends RequestInit {
   auth?: boolean;
 }

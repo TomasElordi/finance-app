@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { bulkCreateEntriesAction } from "@/src/features/entries/actions/bulk-create-entries";
 import {
   Sheet,
@@ -39,12 +39,16 @@ export default function BulkCreateEntriesSheet() {
     initialState,
   );
 
-  useEffect(() => {
+  // React to a new action result while rendering (instead of setState in an effect):
+  // https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
+  const [handledState, setHandledState] = useState(state);
+  if (state !== handledState) {
+    setHandledState(state);
     if (state.status === "success") {
-      setOpen(false);
-      setJsonText("");
+    setOpen(false);
+    setJsonText("");
     }
-  }, [state]);
+  }
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

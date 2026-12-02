@@ -11,6 +11,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
 {
     public async Task<List<BudgetResponseDto>> GetBudgetsAsync(Guid userId, int year, int month)
     {
+        Period.Validate(year, month);
         return await db.Budgets
             .Where(b => b.UserId == userId && b.Year == year && b.Month == month)
             .Select(b => new BudgetResponseDto
@@ -36,11 +37,13 @@ public class BudgetService(AppDbContext db) : IBudgetService
             throw new ValidationException($"Too many budget items (max {MaxBudgetItems}).");
         foreach (var item in items)
         {
-            if (item.Month is < 1 or > 12 || item.Year is < 2000 or > 2100)
-                throw new ValidationException("Invalid period.");
+            Period.Validate(item.Year, item.Month);
             if (item.Amount < 0)
                 throw new ValidationException("Budget amount can't be negative.");
+            Money.EnsureWithinLimit(item.Amount);
         }
+        if (items.GroupBy(i => (i.AccountId, i.Year, i.Month)).Any(g => g.Count() > 1))
+            throw new ValidationException("Each account can appear only once per period.");
 
         var accountIds = items.Select(i => i.AccountId).Distinct().ToList();
 
@@ -100,13 +103,10 @@ public class BudgetService(AppDbContext db) : IBudgetService
 
     public async Task<bool> DeleteBudgetAsync(Guid userId, Guid budgetId)
     {
-        var budget = await db.Budgets.FirstOrDefaultAsync(b => b.Id == budgetId);
-
+        // Another user's budget is reported as missing, so ids can't be probed.
+        var budget = await db.Budgets.FirstOrDefaultAsync(b => b.Id == budgetId && b.UserId == userId);
         if (budget == null)
             return false;
-
-        if (budget.UserId != userId)
-            throw new ForbiddenException("Unauthorized.");
 
         db.Budgets.Remove(budget);
         await db.SaveChangesAsync();
@@ -115,6 +115,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
 
     public async Task<List<BudgetSummaryItemDto>> GetPeriodSummaryAsync(Guid userId, int year, int month)
     {
+        Period.Validate(year, month);
         var periodStart = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         var periodEnd = periodStart.AddMonths(1);
 
@@ -125,17 +126,17 @@ public class BudgetService(AppDbContext db) : IBudgetService
 
         var budgetAccountIds = budgets.Select(b => b.AccountId).ToList();
 
-        // Sum of Debit entry_lines for Expense accounts in the period (Debit increases Expense accounts)
+        // Net spending per expense account: debits minus credits (refunds), the same figure the
+        // income statement shows.
         var actuals = await db.EntryLines
             .Where(el =>
                 budgetAccountIds.Contains(el.AccountId) &&
-                el.Type == EntryLineType.Debit &&
                 el.Entry.UserId == userId &&
                 !el.Entry.IsClosing &&
                 el.Entry.Date >= periodStart &&
                 el.Entry.Date < periodEnd)
             .GroupBy(el => el.AccountId)
-            .Select(g => new { AccountId = g.Key, Total = g.Sum(el => el.Amount) })
+            .Select(g => new { AccountId = g.Key, Total = g.Sum(el => el.Type == EntryLineType.Debit ? el.Amount : -el.Amount) })
             .ToDictionaryAsync(x => x.AccountId, x => x.Total);
 
         return budgets.Select(b =>
@@ -156,6 +157,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
 
     public async Task<BudgetOverviewDto> GetPeriodOverviewAsync(Guid userId, int year, int month)
     {
+        Period.Validate(year, month);
         var periodStart = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         var periodEnd = periodStart.AddMonths(1);
 
@@ -163,27 +165,25 @@ public class BudgetService(AppDbContext db) : IBudgetService
             .Where(b => b.UserId == userId && b.Year == year && b.Month == month)
             .SumAsync(b => b.Amount);
 
-        // Sum of Debit entry_lines for Expense accounts in the period (Debit increases Expense accounts)
+        // Net figures, like the income statement: expenses are debits minus credits (refunds),
+        // income is credits minus debits.
         var totalActual = await db.EntryLines
             .Where(el =>
                 el.Entry.UserId == userId &&
                 !el.Entry.IsClosing &&
                 el.Account.Nature == NatureType.Expense &&
-                el.Type == EntryLineType.Debit &&
                 el.Entry.Date >= periodStart &&
                 el.Entry.Date < periodEnd)
-            .SumAsync(el => el.Amount);
+            .SumAsync(el => el.Type == EntryLineType.Debit ? el.Amount : -el.Amount);
 
-        // Sum of Credit entry_lines for Income accounts in the period (Credit increases Income accounts)
         var totalIncome = await db.EntryLines
             .Where(el =>
                 el.Entry.UserId == userId &&
                 !el.Entry.IsClosing &&
                 el.Account.Nature == NatureType.Income &&
-                el.Type == EntryLineType.Credit &&
                 el.Entry.Date >= periodStart &&
                 el.Entry.Date < periodEnd)
-            .SumAsync(el => el.Amount);
+            .SumAsync(el => el.Type == EntryLineType.Credit ? el.Amount : -el.Amount);
 
         return new BudgetOverviewDto
         {
@@ -195,6 +195,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
 
     public async Task<List<BudgetResponseDto>> ReplicatePreviousMonthAsync(Guid userId, int year, int month)
     {
+        Period.Validate(year, month);
         var previous = new DateTime(year, month, 1).AddMonths(-1);
 
         var previousBudgets = await db.Budgets

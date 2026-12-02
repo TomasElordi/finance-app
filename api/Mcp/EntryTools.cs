@@ -1,5 +1,5 @@
+using api.Infrastructure;
 using System.ComponentModel;
-using System.Security.Claims;
 using api.DTOs;
 using api.Exceptions;
 using api.Models.Enums;
@@ -12,7 +12,7 @@ namespace api.Mcp;
 public class EntryTools(IEntryService entryService, IAccountService accountService, IHttpContextAccessor httpContextAccessor)
 {
     private Guid CurrentUserId =>
-        Guid.Parse(httpContextAccessor.HttpContext!.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
 
     [McpServerTool(Name = "list_accounts")]
     [Description("Lists the chart of accounts for the current user: id, name, nature (Asset/Liability/Equity/Income/Expense) and current balance. Use this to resolve an account name to the AccountId that create_entry needs.")]
@@ -25,15 +25,7 @@ public class EntryTools(IEntryService entryService, IAccountService accountServi
         [Description("Account name, e.g. \"Supermercado\" or \"Banco Galicia\"")] string name,
         [Description("'Asset', 'Liability', 'Equity', 'Income' or 'Expense'")] NatureType nature)
         => McpErrors.Run(async () =>
-        {
-            name = name?.Trim() ?? "";
-            if (name.Length is < 1 or > 100)
-                throw new ValidationException("Name is required and can't exceed 100 characters.");
-            var accounts = await accountService.GetAccountsAsync(CurrentUserId);
-            if (accounts.Any(a => a.Nature == nature && a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
-                throw new ConflictException($"There's already a {nature} account named \"{name}\".");
-            return await accountService.CreateAccountAsync(CurrentUserId, new PostAccountRequestDto { Name = name, Nature = nature });
-        });
+            await accountService.CreateAccountAsync(CurrentUserId, new PostAccountRequestDto { Name = name ?? "", Nature = nature }));
 
     [McpServerTool(Name = "close_month")]
     [Description("Closes the PREVIOUS calendar month (not the current one): creates the closing entry that moves the balances of every Income and Expense account, as of that month's last day, to the \"Resultados Anteriores\" equity account. Fails if that month is already closed. Confirm with the user before running it.")]

@@ -11,10 +11,10 @@ export async function saveExpenseAction(
   expenseId?: string,
 ): Promise<ActionResult<SharedExpense>> {
   return expenseId
-    ? runSharedRequest<SharedExpense>(apiPath`/${groupId}/expenses/${expenseId}`, "PUT", input)
-    : runSharedRequest<SharedExpense>(apiPath`/${groupId}/expenses`, "POST", input);
+    ? runSharedRequest<SharedExpense>(() => apiPath`/${groupId}/expenses/${expenseId}`, "PUT", input)
+    : runSharedRequest<SharedExpense>(() => apiPath`/${groupId}/expenses`, "POST", input);
 }
 
 export async function deleteExpenseAction(groupId: string, expenseId: string): Promise<ActionResult> {
-  return runSharedRequest(apiPath`/${groupId}/expenses/${expenseId}`, "DELETE");
+  return runSharedRequest(() => apiPath`/${groupId}/expenses/${expenseId}`, "DELETE");
 }

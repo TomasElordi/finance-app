@@ -42,7 +42,7 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
         var currency = request.Currency?.Trim().ToUpperInvariant();
         if (currency is not ("USD" or "ARS"))
             throw new ValidationException("Currency must be USD or ARS.");
-        if (request.Amount <= 0 || request.Amount > 1_000_000_000_000m)
+        if (request.Amount <= 0 || request.Amount > Money.Max)
             throw new ValidationException("The amount must be greater than zero.");
 
         var portfolio = await GetPortfolioAsync(userId);
@@ -133,6 +133,7 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
     {
         if (request.TargetAmountUsd < 0)
             throw new ValidationException("The amount to invest can't be negative.");
+        Money.EnsureWithinLimit(request.TargetAmountUsd, "The amount to invest");
         ValidateRate(request.UsdRate);
 
         var portfolio = await GetOrCreatePortfolioAsync(userId);
@@ -149,6 +150,8 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
             throw new ValidationException($"Too many prices (max {MaxHoldings}).");
         if (request.Prices.Any(p => p.PriceArs < 0))
             throw new ValidationException("Prices can't be negative.");
+        foreach (var price in request.Prices)
+            Money.EnsureWithinLimit(price.PriceArs, "The price");
         if (request.Prices.Select(p => p.HoldingId).Distinct().Count() != request.Prices.Count)
             throw new ValidationException("Each holding can appear only once.");
 
@@ -343,6 +346,11 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
         var date = ValidateDate(request.Date);
         if (request.Amount <= 0)
             throw new ValidationException("The amount must be greater than zero.");
+        Money.EnsureWithinLimit(request.Amount);
+        if (!Enum.IsDefined(request.Type))
+            throw new ValidationException("Invalid income type.");
+        if (request.UsdRate is { } incomeRate)
+            ValidateRate(incomeRate);
         var currency = request.Currency?.Trim().ToUpperInvariant();
         decimal amountUsd;
         decimal? amountArs = null, rate = null;
@@ -405,6 +413,11 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
             throw new ValidationException("The quantity must be greater than zero.");
         if (input.PriceArs < 0 || input.FeeArs < 0)
             throw new ValidationException("Price and fee can't be negative.");
+        Money.EnsureWithinLimit(input.Quantity, "The quantity");
+        Money.EnsureWithinLimit(input.PriceArs, "The price");
+        Money.EnsureWithinLimit(input.FeeArs, "The fee");
+        // Quantity times price must stay a valid amount too.
+        Money.EnsureWithinLimit(input.Quantity * input.PriceArs, "The trade total");
         ValidateRate(input.UsdRate);
         if (!Enum.IsDefined(input.Type))
             throw new ValidationException("Invalid trade type.");
@@ -493,10 +506,15 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
         return portfolio;
     }
 
+    // Pesos per dollar. Prices are stored in ARS and divided by this rate, so a near-zero rate
+    // would turn any price into an astronomical USD value (and overflow the totals).
+    internal const decimal MinUsdRate = 0.01m;
+
     private static void ValidateRate(decimal usdRate)
     {
-        if (usdRate <= 0)
-            throw new ValidationException("The dollar rate must be greater than zero.");
+        if (usdRate < MinUsdRate)
+            throw new ValidationException($"The dollar rate must be at least {MinUsdRate}.");
+        Money.EnsureWithinLimit(usdRate, "The dollar rate");
     }
 
     private static (string Name, string Color) ValidateGroup(InvestmentGroupRequestDto request)
@@ -518,6 +536,7 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
             throw new ValidationException("The target percent must be between 0 and 100.");
         if (request.PriceArs < 0)
             throw new ValidationException("The price can't be negative.");
+        Money.EnsureWithinLimit(request.PriceArs, "The price");
         if (!await db.InvestmentGroups.AnyAsync(g => g.Id == request.GroupId && g.UserId == userId))
             throw new ValidationException("Invalid group.");
         if (await db.InvestmentHoldings.AnyAsync(h => h.UserId == userId && h.Ticker == ticker && h.Id != holdingId))

@@ -1,0 +1,57 @@
+# Reglas de seguridad
+
+El repo es público. Todo lo que se commitea queda en el historial para siempre.
+
+## Secretos
+
+- Nunca commitees `.env`, `appsettings.Development.json`, claves, connection strings ni tokens. Si alguno se filtra, **rotalo**: borrarlo del archivo no alcanza.
+- En producción, los secretos llegan como secrets de GitHub → parámetros `NoEcho` de SAM → variables de entorno del Lambda. `appsettings.json` solo tiene placeholders vacíos.
+- Los tests usan su propia DB (Docker) y su propia clave JWT. Ningún test puede depender del `.env` local.
+
+## Autenticación y autorización
+
+- Todo controller con datos de usuario lleva `[Authorize]`. Los endpoints anónimos (login, registro, OAuth, well-known) son excepciones explícitas.
+- Los access tokens son JWT con `jti`, que se valida contra la tabla de revocados en cada request (`Program.cs`, `OnTokenValidated`). Los refresh tokens se guardan solo como hash SHA-256 y rotan en cada uso.
+- **Toda consulta filtra por usuario o membresía.** Un id ajeno se responde como inexistente (404). Los ids que vienen en el body también se validan: una cuenta usada en un asiento, una persona en un card item, un miembro en un split.
+- Login: el mismo mensaje para un email inexistente y para una contraseña incorrecta, y bloqueo después de N fallos.
+- OAuth/MCP:
+  - Las `redirect_uri` solo pueden apuntar a hosts permitidos (`OAuth:AllowedRedirectHosts`) o a loopback.
+  - PKCE es obligatorio.
+  - Los codes son de un solo uso y duran 5 minutos.
+  - Los clientes se pueden revocar desde la app.
+
+## Entrada del usuario
+
+- Validá en el service: largo, rango, `Money.EnsureWithinLimit`, `Period.Validate` y tamaño de las colecciones.
+- Los endpoints anónimos que crean filas o verifican contraseñas llevan `[EnableRateLimiting(...)]` (`Infrastructure/RateLimiting.cs`).
+- Usá siempre EF/LINQ o consultas parametrizadas. Nunca SQL concatenado.
+- En el frontend, los segmentos de URL se arman con `apiPath`, que rechaza `..`, `/`, `?` y `#`.
+
+## Credenciales de terceros (IOL)
+
+- Se usan para un solo request: no se guardan, no se loguean y no se devuelven.
+- Se limitan los intentos fallidos antes de llamar al tercero (`IolLoginFailures`), para no bloquear la cuenta del usuario.
+- No se exponen por MCP.
+
+## Errores y logs
+
+- Un 500 devuelve `"Internal Server Error"`: ni stack trace ni mensaje interno (`ApiExceptionFilter`).
+- Nada de contraseñas, tokens, emails completos ni bodies de auth en los logs.
+
+## Dependencias
+
+Antes de cada release:
+
+```bash
+cd frontend && npm audit --omit=dev
+dotnet list api package --vulnerable --include-transitive
+```
+
+## Checklist para un PR que toca datos
+
+- [ ] La consulta filtra por `userId` o por membresía.
+- [ ] Hay un test de integración que prueba que otro usuario recibe 404 o 403.
+- [ ] Todo número del usuario tiene tope y todo string tiene largo máximo.
+- [ ] Los errores de usuario dan 4xx, nunca 500.
+- [ ] No se loguea nada sensible.
+- [ ] La regla vale igual por REST y por MCP.

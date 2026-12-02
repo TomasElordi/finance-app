@@ -26,7 +26,7 @@ public class CardService(AppDbContext db) : ICardService
 
     public async Task<CardStatementDto> GetStatementAsync(Guid userId, int year, int month)
     {
-        ValidatePeriod(year, month);
+        Period.Validate(year, month);
         var index = MonthIndex(year, month);
 
         var items = await ActiveIn(userId, index)
@@ -70,7 +70,7 @@ public class CardService(AppDbContext db) : ICardService
 
     public async Task<CardUpcomingDto> GetUpcomingAsync(Guid userId, int year, int month)
     {
-        ValidatePeriod(year, month);
+        Period.Validate(year, month);
         var index = MonthIndex(year, month);
 
         // Purchases still running after this month. Recurring items have no fixed end,
@@ -137,10 +137,8 @@ public class CardService(AppDbContext db) : ICardService
 
     public async Task<CardItemResponseDto> UpdateItemAsync(Guid userId, Guid itemId, CardItemRequestDto request)
     {
-        var item = await db.CardItems.FirstOrDefaultAsync(i => i.Id == itemId)
+        var item = await db.CardItems.FirstOrDefaultAsync(i => i.Id == itemId && i.UserId == userId)
             ?? throw new NotFoundException("Card item not found.");
-        if (item.UserId != userId)
-            throw new ForbiddenException("Unauthorized.");
 
         await ValidateItemAsync(userId, request);
         var index = MonthIndex(request.Year, request.Month);
@@ -184,14 +182,12 @@ public class CardService(AppDbContext db) : ICardService
 
     public async Task DeleteItemAsync(Guid userId, Guid itemId, int? fromYear = null, int? fromMonth = null)
     {
-        var item = await db.CardItems.FirstOrDefaultAsync(i => i.Id == itemId)
+        var item = await db.CardItems.FirstOrDefaultAsync(i => i.Id == itemId && i.UserId == userId)
             ?? throw new NotFoundException("Card item not found.");
-        if (item.UserId != userId)
-            throw new ForbiddenException("Unauthorized.");
 
         if (fromYear is { } year && fromMonth is { } month && item.IsRecurring)
         {
-            ValidatePeriod(year, month);
+            Period.Validate(year, month);
             var index = MonthIndex(year, month);
             // Stop charging from this month on; earlier months keep it.
             if (MonthIndex(item.StartYear, item.StartMonth) < index)
@@ -237,10 +233,8 @@ public class CardService(AppDbContext db) : ICardService
 
     public async Task DeletePersonAsync(Guid userId, Guid personId)
     {
-        var person = await db.People.FirstOrDefaultAsync(p => p.Id == personId)
+        var person = await db.People.FirstOrDefaultAsync(p => p.Id == personId && p.UserId == userId)
             ?? throw new NotFoundException("Person not found.");
-        if (person.UserId != userId)
-            throw new ForbiddenException("Unauthorized.");
         if (await db.CardItems.AnyAsync(i => i.PersonId == personId))
             throw new ConflictException("La persona tiene gastos cargados.");
 
@@ -248,15 +242,10 @@ public class CardService(AppDbContext db) : ICardService
         await db.SaveChangesAsync();
     }
 
-    private static void ValidatePeriod(int year, int month)
-    {
-        if (year < 2000 || year > 2100 || month < 1 || month > 12)
-            throw new ValidationException("Período inválido.");
-    }
 
     private async Task ValidateItemAsync(Guid userId, CardItemRequestDto request)
     {
-        ValidatePeriod(request.Year, request.Month);
+        Period.Validate(request.Year, request.Month);
 
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new ValidationException("El nombre es obligatorio.");
@@ -264,6 +253,9 @@ public class CardService(AppDbContext db) : ICardService
             throw new ValidationException("El nombre no puede superar los 200 caracteres.");
         if (request.Amount <= 0)
             throw new ValidationException("El monto debe ser mayor a cero.");
+        Money.EnsureWithinLimit(request.Amount);
+        if (decimal.Round(request.Amount, 2) != request.Amount)
+            throw new ValidationException("El monto no puede tener más de 2 decimales.");
         if (request.Installments < 1 || request.Installments > MaxInstallments)
             throw new ValidationException($"Las cuotas deben estar entre 1 y {MaxInstallments}.");
         if (request.CurrentInstallment < 1 || request.CurrentInstallment > request.Installments)

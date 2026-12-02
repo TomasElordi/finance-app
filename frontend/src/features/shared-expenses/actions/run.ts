@@ -6,12 +6,14 @@ import { ActionResult } from "../types/shared";
 // Shared plumbing for the shared-expenses server actions: calls the API, maps
 // failures to a message and invalidates the cached shared data on success.
 export async function runSharedRequest<T>(
-  path: string,
+  // A function lets apiPath (which throws on an unsafe id) run inside the try below.
+  path: string | (() => string),
   method: "POST" | "PUT" | "DELETE",
   body?: unknown,
 ): Promise<ActionResult<T>> {
   try {
-    const response = await serverFetch<ApiResponse<T> | null>(`/shared-groups${path}`, {
+    const url = typeof path === "function" ? path() : path;
+    const response = await serverFetch<ApiResponse<T> | null>(`/shared-groups${url}`, {
       method,
       auth: true,
       body: body === undefined ? undefined : JSON.stringify(body),

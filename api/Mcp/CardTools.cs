@@ -1,5 +1,5 @@
+using api.Infrastructure;
 using System.ComponentModel;
-using System.Security.Claims;
 using api.DTOs;
 using api.Models.Enums;
 using api.Services;
@@ -14,7 +14,7 @@ namespace api.Mcp;
 public class CardTools(ICardService service, IHttpContextAccessor httpContextAccessor)
 {
     private Guid CurrentUserId =>
-        Guid.Parse(httpContextAccessor.HttpContext!.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
 
     [McpServerTool(Name = "get_card_statement", ReadOnly = true)]
     [Description("Gets the credit card statement (resumen de tarjeta) for one month: every item charged that month (id, name, amount of that month's installment, type Expense/Tax/Credit, account, person, installment number like 3 of 6, whether it's recurring), the totals per person (expenses + taxes - credits) and the month total. Items without a person belong to the user.")]
