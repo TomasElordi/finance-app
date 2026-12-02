@@ -122,7 +122,7 @@ public class BuildSplitsTests
         Assert.Throws<ValidationException>(() => Build(10m, "equal", null));
     }
 
-    [Fact(Skip = "BUG: (long)decimal.Round(total * 100m) overflows for totals above ~9.2e16 and throws OverflowException instead of a validation error (SharedExpenseTools.BuildSplits)")]
+    [Fact]
     public void BuildSplits_HugeTotal_ThrowsValidationException()
     {
         Assert.Throws<ValidationException>(() => Build(1e20m, "equal", null, A, B));

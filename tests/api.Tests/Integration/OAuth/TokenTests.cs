@@ -288,7 +288,7 @@ public class TokenTests(ApiFactory api)
         await AssertOAuthError(response, HttpStatusCode.Unauthorized, "invalid_client");
     }
 
-    [Fact(Skip = "BUG: RFC 6749 5.2 requires WWW-Authenticate on a 401 when the client authenticated with the Authorization header; OAuthController.Token returns a bare Unauthorized(body)")]
+    [Fact]
     public async Task ExchangeCode_WrongBasicSecret_IncludesWwwAuthenticateBasic()
     {
         var client = await api.RegisterClientAsync(authMethod: "client_secret_basic");

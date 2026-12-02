@@ -113,7 +113,7 @@ public class CardItemTests(ApiFactory api)
         Assert.Equal(200, item.Name.Length);
     }
 
-    [Fact(Skip = "BUG: card item amounts accept more than 2 decimals (CardService.ValidateItemAsync only checks > 0), unlike shared expenses and the MCP tool description")]
+    [Fact]
     public async Task CreateItem_AmountWithThreeDecimals_Returns400()
     {
         var user = await api.CreateUserAsync();
@@ -121,7 +121,7 @@ public class CardItemTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact(Skip = "BUG: no upper bound on card item amounts; decimal.MaxValue is stored and later overflows statement/upcoming sums (CardService.ValidateItemAsync)")]
+    [Fact]
     public async Task CreateItem_DecimalMaxValue_Returns400()
     {
         var user = await api.CreateUserAsync();
@@ -129,7 +129,7 @@ public class CardItemTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact(Skip = "BUG: two huge items in the same month make GetStatement throw OverflowException in the per-person Sum -> 500 (CardService.GetStatementAsync)")]
+    [Fact]
     public async Task GetStatement_AfterHugeItems_DoesNotFail()
     {
         var user = await api.CreateUserAsync();
@@ -141,7 +141,7 @@ public class CardItemTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact(Skip = "BUG: a huge installment purchase makes GetUpcoming overflow when adding up months -> 500 (CardService.GetUpcomingAsync)")]
+    [Fact]
     public async Task GetUpcoming_AfterHugeInstallmentPurchase_DoesNotFail()
     {
         var user = await api.CreateUserAsync();

@@ -225,7 +225,7 @@ public class SharedGroupTests(ApiFactory api)
         Assert.False(await db.SharedCategories.AnyAsync(c => c.GroupId == group.Id));
     }
 
-    [Fact(Skip = "BUG: UpdateExpense lets a former member's split be changed (SharedGroupService.UpdateExpenseAsync allows previousPeople), giving someone outside the group a balance: member balances stop adding up to zero and the debt is invisible")]
+    [Fact]
     public async Task UpdateExpense_ChangingFormerMembersShare_KeepsGroupBalanced()
     {
         var (group, users) = await GroupWith(api, 3);

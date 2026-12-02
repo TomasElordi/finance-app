@@ -138,7 +138,7 @@ public class SharedExpenseTests(ApiFactory api)
         AssertConsistent(await detail.ReadData<SharedGroupDetailDto>());
     }
 
-    [Fact(Skip = "BUG: splits whose sum exceeds decimal range throw OverflowException in splits.Sum -> 500 instead of 400 (SharedGroupService.ValidateExpenseAsync)")]
+    [Fact]
     public async Task CreateExpense_SplitsOverflowingDecimal_Returns400()
     {
         var (group, users) = await GroupWith(api, 2);
@@ -150,7 +150,7 @@ public class SharedExpenseTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact(Skip = "BUG: no upper bound on shared expense totals; decimal.MaxValue is accepted (SharedGroupService.ValidateExpenseAsync)")]
+    [Fact]
     public async Task CreateExpense_DecimalMaxValue_Returns400()
     {
         var user = await api.CreateUserAsync();
@@ -161,7 +161,7 @@ public class SharedExpenseTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact(Skip = "BUG: one member loading huge expenses makes the per-user SUM in ComputeBalancesAsync exceed decimal range, so GET group / list groups return 500 for every member (SharedGroupService.ComputeBalancesAsync)")]
+    [Fact]
     public async Task HugeExpensesFromOneMember_DoNotBreakTheGroupForOthers()
     {
         var (group, users) = await GroupWith(api, 2);

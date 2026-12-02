@@ -70,8 +70,12 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
 
     [HttpPost("/oauth/register")]
     [EnableRateLimiting(RateLimiting.Registration)]
-    public async Task<IActionResult> Register([FromBody] RegisterRequest request)
+    public async Task<IActionResult> Register([FromBody] RegisterRequest? request)
     {
+        // No [ApiController] here (OAuth errors have their own shape), so a body that can't be
+        // bound arrives as null / invalid model state instead of an automatic 400.
+        if (request is null || !ModelState.IsValid)
+            return BadRequest(new { error = "invalid_client_metadata", error_description = "Invalid client metadata JSON." });
         try
         {
             var (client, secret) = await oauth.RegisterClientAsync(request.ClientName, request.RedirectUris, request.TokenEndpointAuthMethod);
@@ -207,7 +211,12 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
         {
             logger.LogWarning("OAuth token request rejected: {Error} {Description}", ex.Error, ex.Message);
             var body = new { error = ex.Error, error_description = ex.Message };
-            return ex.Error == "invalid_client" ? Unauthorized(body) : BadRequest(body);
+            if (ex.Error != "invalid_client")
+                return BadRequest(body);
+            // RFC 6749 5.2: a failed HTTP Basic client authentication must say how to authenticate.
+            if (Request.Headers.Authorization.ToString().StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+                Response.Headers.WWWAuthenticate = "Basic realm=\"oauth\"";
+            return Unauthorized(body);
         }
     }
 

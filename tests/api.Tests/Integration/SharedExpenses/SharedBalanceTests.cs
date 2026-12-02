@@ -166,7 +166,7 @@ public class SharedBalanceTests(ApiFactory api)
         Assert.Empty((await a.Period(group.Id, 2026, 3)).Settlements);
     }
 
-    [Fact(Skip = "BUG: no upper bound on settlement amounts; decimal.MaxValue is accepted and later overflows the balance sums (SharedGroupService.CreateSettlementAsync)")]
+    [Fact]
     public async Task CreateSettlement_DecimalMaxValue_Returns400()
     {
         var (group, users) = await GroupWith(api, 2);
@@ -174,7 +174,7 @@ public class SharedBalanceTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact(Skip = "BUG: two huge settlements overflow the SUM in ComputeBalancesAsync and GET group returns 500 for every member (SharedGroupService.ComputeBalancesAsync)")]
+    [Fact]
     public async Task HugeSettlements_DoNotBreakTheGroupForOthers()
     {
         var (group, users) = await GroupWith(api, 3);

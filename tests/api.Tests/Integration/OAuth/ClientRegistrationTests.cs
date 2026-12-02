@@ -190,7 +190,7 @@ public class ClientRegistrationTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Theory(Skip = "BUG: OAuthController has no [ApiController], so an unbindable body leaves request null and Register throws NullReferenceException (500) instead of 400 invalid_client_metadata")]
+    [Theory]
     [InlineData("")]
     [InlineData("{")]
     [InlineData("""{"redirect_uris":"https://claude.ai/cb"}""")]

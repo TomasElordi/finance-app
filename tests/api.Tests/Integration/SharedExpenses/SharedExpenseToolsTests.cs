@@ -106,7 +106,7 @@ public class SharedExpenseToolsTests(ApiFactory api)
         Assert.StartsWith("Validation error", Assert.IsType<string>(result));
     }
 
-    [Fact(Skip = "BUG: BuildSplits casts total*100 to long, so totals above ~9.2e16 throw an unhandled OverflowException instead of a validation error (SharedExpenseTools.BuildSplits)")]
+    [Fact]
     public async Task CreateSharedExpense_HugeTotal_ReturnsValidationText()
     {
         var (group, users) = await GroupWith(api, 2);

@@ -165,6 +165,8 @@ public class SharedExpenseTools(ISharedGroupService service, IHttpContextAccesso
     private static List<SharedSplitRequestDto> BuildSplits(decimal total, string splitMode, List<ShareInput>? shares, List<Guid> memberIds)
     {
         shares ??= [];
+        // Checked before converting to cents: the service validates it too, but too late for the cast.
+        Money.EnsureWithinLimit(total, "El total");
         var totalCents = (long)decimal.Round(total * 100m);
         List<(Guid UserId, decimal Weight)> weights = splitMode.Trim().ToLowerInvariant() switch
         {

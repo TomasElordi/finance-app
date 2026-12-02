@@ -252,6 +252,7 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
         // People who already were on the expense stay valid even if they left the group since.
         var previousPeople = expense.Splits.Select(sp => sp.UserId).Append(expense.PaidByUserId);
         var (description, splits) = await ValidateExpenseAsync(groupId, request, previousPeople);
+        await EnsureFormerMembersUnchangedAsync(groupId, expense, request, splits);
 
         expense.Date = request.Date;
         expense.Description = description;
@@ -265,6 +266,30 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
 
         await db.SaveChangesAsync();
         return await LoadExpenseDtoAsync(expense.Id);
+    }
+
+    // Someone who left the group had a zero balance when leaving and can't settle anymore, so
+    // an edit must not change what they paid or owe: that would leave a debt nobody can see.
+    private async Task EnsureFormerMembersUnchangedAsync(
+        Guid groupId, SharedExpense expense, SharedExpenseRequestDto request, List<SharedSplitRequestDto> splits)
+    {
+        var members = await MemberIdsAsync(groupId);
+        decimal Share(IEnumerable<(Guid UserId, decimal Amount)> parts, Guid id) =>
+            parts.Where(p => p.UserId == id).Sum(p => p.Amount);
+        decimal Paid(Guid payer, decimal total, Guid id) => payer == id ? total : 0m;
+
+        var oldParts = expense.Splits.Select(sp => (sp.UserId, sp.Amount)).ToList();
+        var newParts = splits.Select(sp => (sp.UserId, sp.Amount)).ToList();
+        var former = oldParts.Select(p => p.UserId).Append(expense.PaidByUserId)
+            .Concat(newParts.Select(p => p.UserId)).Append(request.PaidByUserId)
+            .Where(id => !members.Contains(id))
+            .Distinct();
+        foreach (var id in former)
+        {
+            if (Share(oldParts, id) != Share(newParts, id) ||
+                Paid(expense.PaidByUserId, expense.Total, id) != Paid(request.PaidByUserId, request.Total, id))
+                throw new ValidationException("No se puede cambiar lo que pagó o debe alguien que ya salió del grupo.");
+        }
     }
 
     public async Task DeleteExpenseAsync(Guid userId, Guid groupId, Guid expenseId)

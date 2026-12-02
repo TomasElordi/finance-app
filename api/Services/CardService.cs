@@ -254,6 +254,8 @@ public class CardService(AppDbContext db) : ICardService
         if (request.Amount <= 0)
             throw new ValidationException("El monto debe ser mayor a cero.");
         Money.EnsureWithinLimit(request.Amount);
+        if (decimal.Round(request.Amount, 2) != request.Amount)
+            throw new ValidationException("El monto no puede tener más de 2 decimales.");
         if (request.Installments < 1 || request.Installments > MaxInstallments)
             throw new ValidationException($"Las cuotas deben estar entre 1 y {MaxInstallments}.");
         if (request.CurrentInstallment < 1 || request.CurrentInstallment > request.Installments)
