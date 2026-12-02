@@ -151,19 +151,55 @@ public class CloseMonthTests(ApiFactory api)
         Assert.Equal(1, await db.Entries.CountAsync(e => e.UserId == user.Id && e.IsClosing));
     }
 
-    [Fact]
-    public async Task CloseMonth_ConcurrentRequests_CloseOnlyOnce()
+    // Several rounds widen the window in which two requests could both pass the
+    // "already closed" check; one round alone only caught the race now and then.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    public async Task CloseMonth_ConcurrentRequests_CloseOnlyOnce(int concurrency)
     {
-        var user = await api.CreateUserAsync();
-        var chart = await user.CreateChartAsync();
-        await user.CreateEntryAsync(InPreviousMonth(), Dr(chart.Cash.Id, 100), Cr(chart.Salary.Id, 100));
+        for (var round = 0; round < 5; round++)
+        {
+            var user = await api.CreateUserAsync();
+            var chart = await user.CreateChartAsync();
+            await user.CreateEntryAsync(InPreviousMonth(), Dr(chart.Cash.Id, 100), Cr(chart.Salary.Id, 100));
 
-        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => CloseAsync(user)));
+            var responses = await Task.WhenAll(Enumerable.Range(0, concurrency).Select(_ => CloseAsync(user)));
 
-        Assert.All(responses, r => Assert.NotEqual(HttpStatusCode.InternalServerError, r.StatusCode));
+            Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+            Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.Created),
+                r => Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode));
+            await using var db = api.CreateDbContext();
+            Assert.Equal(1, await db.Entries.CountAsync(e => e.UserId == user.Id && e.IsClosing));
+            Assert.Equal(0m, await user.BalanceOfAsync(chart.Salary.Id));
+            await EntryTests.AssertStoredBalancesMatchLinesAsync(api, user);
+        }
+    }
+
+    [Fact]
+    public async Task CloseMonth_ConcurrentRequestsFromDifferentUsers_EachClosesOwnMonth()
+    {
+        var users = new List<(TestUser User, Guid SalaryId)>();
+        for (var i = 0; i < 4; i++)
+        {
+            var user = await api.CreateUserAsync();
+            var chart = await user.CreateChartAsync();
+            await user.CreateEntryAsync(InPreviousMonth(), Dr(chart.Cash.Id, 100 + i), Cr(chart.Salary.Id, 100 + i));
+            users.Add((user, chart.Salary.Id));
+        }
+
+        var responses = await Task.WhenAll(users.Select(u => CloseAsync(u.User)));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
         await using var db = api.CreateDbContext();
-        Assert.Equal(1, await db.Entries.CountAsync(e => e.UserId == user.Id && e.IsClosing));
-        await EntryTests.AssertStoredBalancesMatchLinesAsync(api, user);
+        for (var i = 0; i < users.Count; i++)
+        {
+            var (user, salaryId) = users[i];
+            var closing = await db.Entries.Include(e => e.EntryLines)
+                .SingleAsync(e => e.UserId == user.Id && e.IsClosing);
+            Assert.Contains(closing.EntryLines, l => l.AccountId == salaryId && l.Amount == 100 + i);
+            Assert.Equal(0m, await user.BalanceOfAsync(salaryId));
+        }
     }
 
     [Fact]
