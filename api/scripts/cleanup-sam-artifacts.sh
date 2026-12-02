@@ -34,14 +34,15 @@ echo "Bucket: $BUCKET"
 echo "Keeping: $KEEP"
 
 # Delete every version and delete marker under the prefix, except the current
-# version of the keys the stack uses. Batches of 1000 (the delete-objects limit).
+# version of the keys the stack uses. Batches of 1000 (the delete-objects limit),
+# sliced by hand: jq's internal _nwise is gone in jq 1.7+ (the runner's version).
 BATCHES=$(aws s3api list-object-versions --bucket "$BUCKET" --prefix "$PREFIX/" --output json |
   jq -c --argjson keep "$KEEP" '
     [ ((.Versions // []) | map(. + {current: .IsLatest}))[],
       ((.DeleteMarkers // []) | map(. + {current: false}))[] ]
     | map(select((.current and (.Key as $k | $keep | index($k) != null)) | not))
     | map({Key, VersionId})
-    | _nwise(1000)
+    | . as $all | range(0; length; 1000) | $all[.:(. + 1000)]
     | {Objects: ., Quiet: true}')
 
 if [[ -z "$BATCHES" ]]; then
