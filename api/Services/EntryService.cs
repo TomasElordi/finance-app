@@ -12,6 +12,7 @@ public class EntryService(AppDbContext db) : IEntryService
 {
     private static readonly HashSet<NatureType> DebitNormalNatures = [NatureType.Asset, NatureType.Expense];
     private const string RetainedEarningsAccountName = "Resultados Anteriores";
+    private const string ClosingLockPrefix = "close-month:";
     // Upper bounds for one request, so a single call can't make the API do unbounded work.
     public const int MaxLinesPerEntry = 50;
     public const int MaxEntriesPerBulk = 200;
@@ -316,6 +317,14 @@ public class EntryService(AppDbContext db) : IEntryService
         var periodStart = periodEnd.AddMonths(-1);
         var closingDate = periodEnd.AddDays(-1);
 
+        // Closings of the same user run one at a time: the lock is held until the transaction
+        // ends, so a concurrent request waits here and then sees the closing the first one
+        // committed. Without it both could pass the check below and close the month twice.
+        // Every early throw below disposes the transaction, which rolls back and releases the lock.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({ClosingLockPrefix + userId}, 0))");
+
         var alreadyClosed = await db.Entries
             .AnyAsync(e => e.UserId == userId && e.IsClosing && e.Date >= periodStart && e.Date < periodEnd);
         if (alreadyClosed)
@@ -367,7 +376,6 @@ public class EntryService(AppDbContext db) : IEntryService
             netResult += account.Nature == NatureType.Income ? account.Balance : -account.Balance;
         }
 
-        await using var tx = await db.Database.BeginTransactionAsync();
         try
         {
             if (netResult != 0)
