@@ -18,22 +18,30 @@ docker start finance-local-pg
 
 Usuario `postgres` (el default de la imagen), base `finance`, puerto `55432` en tu máquina. Los datos viven en el volumen `finance-local-pg`, así que sobreviven a reinicios del contenedor.
 
-## 2. `.env`
+## 2. `.env.local`
 
 ```bash
-cp .env.example .env
+cp .env.example .env.local
 ```
 
-Completá `POSTGRES_PASSWORD` (la del `docker run`) y `Jwt__Key` (`openssl rand -base64 48`). `POSTGRES_SSL_MODE=Disable` es obligatorio en local: sin esa variable la API exige SSL verificado contra el certificado de Supabase.
+Si también tenés variables de producción, guardalas en otro archivo (por ejemplo `.env.prod`). Git ignora todos los `.env*` salvo `.env.example`.
+
+Completá `POSTGRES_PASSWORD` y `Jwt__Key` (`openssl rand -base64 48`). El password es el que se usó en el `docker run`. Si no lo sabés, consultalo en el contenedor:
+
+```bash
+docker inspect finance-local-pg --format '{{range .Config.Env}}{{println .}}{{end}}' | grep POSTGRES_PASSWORD
+```
+
+Si la API falla con `28P01: password authentication failed`, es este valor. `POSTGRES_SSL_MODE=Disable` es obligatorio en local: sin esa variable la API exige SSL verificado contra el certificado de Supabase.
 
 Si tenés un `api/appsettings.Development.json`, revisá que no tenga credenciales de producción. La API no lee `ConnectionStrings` de ahí (la conexión se arma solo con las variables `POSTGRES_*`), pero sí lee `Jwt:*` cuando no hay variable de entorno.
 
 ## 3. API
 
-La API no carga el `.env` sola: exportalo en la shell antes de correrla.
+La API no carga ningún archivo `.env` por su cuenta: exportalo en la shell antes de correrla.
 
 ```bash
-set -a && source .env && set +a && dotnet run --project api --launch-profile http
+set -a && source .env.local && set +a && dotnet run --project api --launch-profile http
 ```
 
 Queda en `http://localhost:5082` (Scalar en `/scalar`). Al arrancar aplica todas las migraciones pendientes, así que una base vacía queda con el esquema completo.
