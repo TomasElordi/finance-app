@@ -65,7 +65,7 @@ describe("createAccountAction", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it.skip("BUG: rejects a form without a nature instead of creating an Asset", async () => {
+  it("rejects a form without a nature instead of creating an Asset", async () => {
     const result = await createAccountAction(idle, form({ name: "Caja" }));
     expect(result.status).toBe("error");
     expect(fetchMock).not.toHaveBeenCalled();

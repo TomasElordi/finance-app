@@ -6,7 +6,7 @@ vi.mock("next/cache", () => ({ cacheTag: vi.fn() }));
 
 import { cacheTag } from "next/cache";
 import { session } from "./session";
-import { apiFetch, fetchApiData, serverFetch, sessionCacheTag } from "./api";
+import { fetchApiData, serverFetch, sessionCacheTag } from "./api";
 
 const fetchMock = vi.fn<typeof fetch>();
 const getAccessToken = vi.mocked(session.getAccessToken);
@@ -163,17 +163,3 @@ describe("fetchApiData", () => {
   });
 });
 
-describe("apiFetch", () => {
-  it("calls the same-origin /api proxy with JSON headers", async () => {
-    respond(JSON.stringify({ ok: 1 }));
-    await expect(apiFetch("/things", { headers: { "X-A": "b" } })).resolves.toEqual({ ok: 1 });
-    const { url, headers } = lastCall();
-    expect(url).toBe("/api/things");
-    expect(headers).toEqual({ "Content-Type": "application/json", "X-A": "b" });
-  });
-
-  it("throws when the response is not ok", async () => {
-    respond("{}", 500);
-    await expect(apiFetch("/things")).rejects.toThrow("Error en la petición");
-  });
-});

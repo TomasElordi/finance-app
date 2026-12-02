@@ -48,7 +48,7 @@ describe("shared group actions", () => {
 
   // apiPath is evaluated before runSharedRequest's try/catch, so a bad id throws
   // out of the server action instead of returning { status: "error" }.
-  it.skip("BUG: returns { status: 'error' } instead of throwing for an unsafe group id", async () => {
+  it("returns { status: 'error' } instead of throwing for an unsafe group id", async () => {
     await expect(leaveGroupAction("../join")).resolves.toMatchObject({ status: "error" });
   });
 });

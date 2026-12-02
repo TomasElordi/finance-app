@@ -29,7 +29,7 @@ describe("CreateAccountSchema", () => {
   // z.coerce.number() turns null (field missing from the FormData) and "" (empty
   // select) into 0, which is NatureType.Asset, so the account is silently created
   // as an asset instead of failing validation.
-  it.skip("BUG: rejects a missing nature instead of defaulting it to Asset (0)", () => {
+  it("rejects a missing nature instead of defaulting it to Asset (0)", () => {
     expect(CreateAccountSchema.safeParse({ name: "Caja", nature: null }).success).toBe(false);
     expect(CreateAccountSchema.safeParse({ name: "Caja", nature: "" }).success).toBe(false);
   });

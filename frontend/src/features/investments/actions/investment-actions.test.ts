@@ -106,7 +106,7 @@ describe("mutations sent through send()", () => {
 
   // apiPath runs before send() (outside its try/catch), so a bad id makes the server
   // action throw instead of returning { status: "error" } like every other failure.
-  it.skip("BUG: returns { status: 'error' } instead of throwing for an unsafe id", async () => {
+  it("returns { status: 'error' } instead of throwing for an unsafe id", async () => {
     await expect(deleteGroupAction("../portfolio")).resolves.toMatchObject({ status: "error" });
     await expect(saveHoldingAction(holding, "x?y")).resolves.toMatchObject({ status: "error" });
   });
