@@ -40,6 +40,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
             Period.Validate(item.Year, item.Month);
             if (item.Amount < 0)
                 throw new ValidationException("Budget amount can't be negative.");
+            Money.EnsureWithinLimit(item.Amount);
         }
 
         var accountIds = items.Select(i => i.AccountId).Distinct().ToList();

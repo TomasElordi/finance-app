@@ -312,6 +312,7 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
         await EnsureMemberAsync(userId, groupId);
         if (request.Amount <= 0m)
             throw new ValidationException("El monto debe ser mayor a cero.");
+        Money.EnsureWithinLimit(request.Amount);
         if (decimal.Round(request.Amount, 2) != request.Amount)
             throw new ValidationException("El monto no puede tener más de 2 decimales.");
         if (request.FromUserId == request.ToUserId)
@@ -381,6 +382,7 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
         var description = ValidateName(request.Description, 200, "La descripción");
         if (request.Total <= 0m)
             throw new ValidationException("El total debe ser mayor a cero.");
+        Money.EnsureWithinLimit(request.Total, "El total");
         if (decimal.Round(request.Total, 2) != request.Total)
             throw new ValidationException("El total no puede tener más de 2 decimales.");
 
@@ -404,6 +406,7 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
                 throw new ValidationException("Cada parte debe corresponder a un miembro del grupo.");
             if (split.Amount < 0m)
                 throw new ValidationException("Las partes no pueden ser negativas.");
+            Money.EnsureWithinLimit(split.Amount, "Cada parte");
             if (decimal.Round(split.Amount, 2) != split.Amount)
                 throw new ValidationException("Las partes no pueden tener más de 2 decimales.");
         }

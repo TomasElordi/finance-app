@@ -46,6 +46,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         Environment.SetEnvironmentVariable("Jwt__Issuer", Issuer);
         Environment.SetEnvironmentVariable("Jwt__Audience", Audience);
         Environment.SetEnvironmentVariable("OAuth__Issuer", Issuer);
+        // Every test registers users from the same address; RateLimitingTests turn it on.
+        Environment.SetEnvironmentVariable("RateLimiting__Enabled", "false");
         // External price sources point nowhere unless a test sets up a stand-in.
         Environment.SetEnvironmentVariable("IOL_API_URL", "http://127.0.0.1:9");
         Environment.SetEnvironmentVariable("DOLAR_API_URL", "http://127.0.0.1:9");

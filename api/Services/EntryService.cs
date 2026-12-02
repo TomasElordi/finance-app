@@ -100,6 +100,7 @@ public class EntryService(AppDbContext db) : IEntryService
         {
             if (lineDto.Amount <= 0)
                 throw new ValidationException("Amount must be greater than 0.");
+            Money.EnsureWithinLimit(lineDto.Amount);
 
             var line = new EntryLine { Id = Guid.NewGuid(), AccountId = lineDto.AccountId, Amount = lineDto.Amount, Type = lineDto.Type, EntryId = entry.Id };
             sum += lineDto.Type == EntryLineType.Credit ? lineDto.Amount : -lineDto.Amount;
@@ -172,6 +173,7 @@ public class EntryService(AppDbContext db) : IEntryService
 
                 if (lineDto.Amount <= 0)
                     throw new ValidationException($"El asiento en la posición {position} tiene un monto inválido.");
+                Money.EnsureWithinLimit(lineDto.Amount);
 
                 var line = new EntryLine { Id = Guid.NewGuid(), AccountId = lineDto.AccountId, Amount = lineDto.Amount, Type = lineDto.Type, EntryId = entry.Id };
                 sum += lineDto.Type == EntryLineType.Credit ? lineDto.Amount : -lineDto.Amount;
@@ -241,6 +243,7 @@ public class EntryService(AppDbContext db) : IEntryService
         {
             if (lineDto.Amount <= 0)
                 throw new ValidationException("Amount must be greater than 0.");
+            Money.EnsureWithinLimit(lineDto.Amount);
 
             sum += lineDto.Type == EntryLineType.Credit ? lineDto.Amount : -lineDto.Amount;
             newLines.Add(new EntryLine { Id = Guid.NewGuid(), AccountId = lineDto.AccountId, Amount = lineDto.Amount, Type = lineDto.Type, EntryId = entry.Id });

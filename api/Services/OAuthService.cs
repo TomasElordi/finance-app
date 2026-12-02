@@ -22,6 +22,7 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
     private static readonly TimeSpan RefreshLifetime = TimeSpan.FromDays(90);
     private static readonly int AccessTokenSeconds = (int)JwtService.AccessTokenLifetime.TotalSeconds;
     private const int MaxRedirectUris = 10;
+    private const int MaxRedirectUriLength = 2048;
 
     // Only these hosts (plus loopback, for local tools like MCP Inspector) may receive
     // authorization codes. Anyone can register a client, so without this an attacker
@@ -40,8 +41,11 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
             throw new OAuthException("invalid_redirect_uri", "Too many redirect_uris.");
         foreach (var uri in redirectUris)
         {
+            if (uri is null || uri.Length > MaxRedirectUriLength)
+                throw new OAuthException("invalid_redirect_uri", "redirect_uri is missing or too long.");
+            // Echo a bounded prefix only: the error ends up in logs and responses.
             if (!IsAllowedRedirectUri(uri))
-                throw new OAuthException("invalid_redirect_uri", $"redirect_uri not allowed: {uri}");
+                throw new OAuthException("invalid_redirect_uri", $"redirect_uri not allowed: {uri[..Math.Min(uri.Length, 200)]}");
         }
 
         var method = tokenEndpointAuthMethod ?? "none";

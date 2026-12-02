@@ -253,6 +253,7 @@ public class CardService(AppDbContext db) : ICardService
             throw new ValidationException("El nombre no puede superar los 200 caracteres.");
         if (request.Amount <= 0)
             throw new ValidationException("El monto debe ser mayor a cero.");
+        Money.EnsureWithinLimit(request.Amount);
         if (request.Installments < 1 || request.Installments > MaxInstallments)
             throw new ValidationException($"Las cuotas deben estar entre 1 y {MaxInstallments}.");
         if (request.CurrentInstallment < 1 || request.CurrentInstallment > request.Installments)

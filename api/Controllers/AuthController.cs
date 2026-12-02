@@ -1,3 +1,5 @@
+using api.Infrastructure;
+using Microsoft.AspNetCore.RateLimiting;
 using api.DTOs;
 using api.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -9,6 +11,7 @@ namespace api.Controllers;
 public class AuthController(ILogger<AuthController> logger, IAuthService authService, ITokenRevocationService revocation) : ApiControllerBase
 {
     [HttpPost("register")]
+    [EnableRateLimiting(RateLimiting.Registration)]
     [ProducesResponseType(typeof(ApiResponse<AuthResponseDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Register([FromBody] RegisterRequestDto dto)
     {
@@ -21,6 +24,7 @@ public class AuthController(ILogger<AuthController> logger, IAuthService authSer
     // Wrong credentials and lockouts reach the client through ApiExceptionFilter (400 / 429),
     // with the same message whether the email exists or not.
     [HttpPost("login")]
+    [EnableRateLimiting(RateLimiting.Credentials)]
     [ProducesResponseType(typeof(ApiResponse<AuthResponseDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Login([FromBody] LoginRequestDto dto)
     {
@@ -29,6 +33,7 @@ public class AuthController(ILogger<AuthController> logger, IAuthService authSer
     }
 
     [HttpPost("refresh")]
+    [EnableRateLimiting(RateLimiting.Credentials)]
     [ProducesResponseType(typeof(ApiResponse<AuthResponseDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequestDto dto) =>
         Ok(ApiResponse<AuthResponseDto>.Ok(await authService.RefreshAsync(dto.RefreshToken)));

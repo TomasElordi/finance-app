@@ -1,3 +1,5 @@
+using api.Infrastructure;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -67,6 +69,7 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
     }
 
     [HttpPost("/oauth/register")]
+    [EnableRateLimiting(RateLimiting.Registration)]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
         try
@@ -122,6 +125,7 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
     }
 
     [HttpPost("/oauth/authorize")]
+    [EnableRateLimiting(RateLimiting.Credentials)]
     [Consumes("application/x-www-form-urlencoded")]
     public async Task<IActionResult> AuthorizeSubmit([FromForm] IFormCollection form)
     {
@@ -176,6 +180,7 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
     // ---------- Token ----------
 
     [HttpPost("/oauth/token")]
+    [EnableRateLimiting(RateLimiting.Credentials)]
     [Consumes("application/x-www-form-urlencoded")]
     public async Task<IActionResult> Token([FromForm] IFormCollection form)
     {

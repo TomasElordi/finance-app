@@ -39,6 +39,7 @@ builder.Services.AddHttpClient(InvestmentQuoteService.DollarClient, c =>
 builder.Services.AddScoped<IOAuthService, OAuthService>();
 builder.Services.AddScoped<ITokenRevocationService, TokenRevocationService>();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddApiRateLimiting(builder.Configuration);
 builder.Services.AddMcpServer()
     .WithHttpTransport()
     .WithTools<EntryTools>()
@@ -154,6 +155,7 @@ if (!app.Environment.IsProduction()) app.UseHttpsRedirection();
 app.UseSerilogRequestLogging();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 app.MapMcp("/mcp").RequireAuthorization();
