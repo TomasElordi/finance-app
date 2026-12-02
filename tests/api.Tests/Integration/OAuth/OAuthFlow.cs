@@ -129,6 +129,34 @@ public static class OAuthFlow
             ["refresh_token"] = refreshToken,
         });
 
+    // An MCP initialize request, the first thing a client sends to /mcp.
+    public static HttpRequestMessage McpInitialize(string? token)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent(
+                """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"tests","version":"1.0"}}}""",
+                Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return request;
+    }
+
+    // Whether /mcp accepts the token.
+    public static async Task<HttpStatusCode> McpStatusWithToken(this ApiFactory api, string token) =>
+        (await api.CreateClient().SendAsync(McpInitialize(token))).StatusCode;
+
+    // An HttpClient that talks to /mcp as an MCP client connected on behalf of the user.
+    public static async Task<HttpClient> CreateMcpClientAsync(this ApiFactory api, TestUser user)
+    {
+        var (_, tokens) = await api.ConnectAsync(user);
+        var client = api.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        return client;
+    }
+
     // Register + authorize + exchange: an MCP client connected on behalf of the user.
     public static async Task<(RegisteredClient Client, TokenResponse Tokens)> ConnectAsync(this ApiFactory api, TestUser user)
     {

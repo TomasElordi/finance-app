@@ -4,6 +4,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
 using api.DTOs;
+using api.Infrastructure;
 using System.Security.Cryptography;
 
 public class JwtService : IJwtService
@@ -39,7 +40,8 @@ public class JwtService : IJwtService
 
         var token = new JwtSecurityToken(
             issuer: _configuration["Jwt:Issuer"],
-            audience: _configuration["Jwt:Audience"],
+            // OAuth (MCP) tokens are only valid on /mcp, web tokens only on the REST API.
+            audience: clientId is null ? TokenAudiences.Web(_configuration) : TokenAudiences.Mcp(_configuration),
             claims: claims,
             notBefore: now,
             expires: now.Add(AccessTokenLifetime),

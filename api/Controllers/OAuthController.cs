@@ -18,7 +18,7 @@ namespace api.Controllers;
 public class OAuthController(ILogger<OAuthController> logger, IOAuthService oauth, IAuthService auth, IConfiguration configuration)
     : ControllerBase
 {
-    private const string McpPath = "/mcp";
+    private const string McpPath = TokenAudiences.McpPath;
 
     // Public origin of the API, e.g. https://xxx.execute-api.us-east-1.amazonaws.com.
     // Behind API Gateway the scheme comes from X-Forwarded-Proto.
@@ -33,13 +33,16 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
         }
     }
 
+    // The canonical URI of the MCP server; tokens are issued with it as audience.
+    private string McpResource => Issuer + McpPath;
+
     // ---------- Discovery ----------
 
     [HttpGet("/.well-known/oauth-protected-resource")]
     [HttpGet("/.well-known/oauth-protected-resource/mcp")]
     public IActionResult ProtectedResourceMetadata() => Ok(new
     {
-        resource = Issuer + McpPath,
+        resource = McpResource,
         authorization_servers = new[] { Issuer },
         bearer_methods_supported = new[] { "header" },
         resource_name = "Finance App"
@@ -171,8 +174,12 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
         return RedirectToClient(request, ("code", code));
     }
 
-    private Task<Models.OAuthClient> ValidateAsync(AuthorizeRequest r) =>
-        oauth.ValidateAuthorizeRequestAsync(r.ClientId, r.RedirectUri, r.ResponseType, r.CodeChallenge, r.CodeChallengeMethod);
+    private async Task<Models.OAuthClient> ValidateAsync(AuthorizeRequest r)
+    {
+        var client = await oauth.ValidateAuthorizeRequestAsync(r.ClientId, r.RedirectUri, r.ResponseType, r.CodeChallenge, r.CodeChallengeMethod);
+        oauth.ValidateResource(r.Resource, McpResource);
+        return client;
+    }
 
     private IActionResult RedirectToClient(AuthorizeRequest request, (string Key, string Value) result)
     {
@@ -192,6 +199,7 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
         var (clientId, clientSecret) = ClientCredentials(form);
         try
         {
+            oauth.ValidateResource(form["resource"], McpResource);
             var result = form["grant_type"].ToString() switch
             {
                 "authorization_code" => await oauth.ExchangeCodeAsync(

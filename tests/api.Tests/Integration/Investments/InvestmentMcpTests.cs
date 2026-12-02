@@ -8,6 +8,7 @@ using api.Mcp;
 using api.Models.Enums;
 using api.Services;
 using api.Tests.Integration.Infrastructure;
+using api.Tests.Integration.OAuth;
 using Microsoft.AspNetCore.Http;
 using static api.Tests.Integration.Investments.InvestmentApi;
 
@@ -110,9 +111,10 @@ public class InvestmentMcpTests(ApiFactory api)
     public async Task ToolsList_HasNoQuoteFetchingAndNoToolTakesAPassword()
     {
         var user = await api.CreateUserAsync();
-        var session = await McpInitializeAsync(user.Client);
+        var mcp = await api.CreateMcpClientAsync(user);
+        var session = await McpInitializeAsync(mcp);
 
-        var list = await McpCallAsync(user.Client, session, "tools/list", new { }, 2);
+        var list = await McpCallAsync(mcp, session, "tools/list", new { }, 2);
 
         var tools = list["result"]!["tools"]!.AsArray().Select(t => t!).ToList();
         var names = tools.Select(t => t["name"]!.GetValue<string>()).ToList();
@@ -135,9 +137,10 @@ public class InvestmentMcpTests(ApiFactory api)
     {
         var (owner, _) = await CreateOwnerAsync();
         var intruder = await api.CreateUserAsync();
-        var session = await McpInitializeAsync(intruder.Client);
+        var mcp = await api.CreateMcpClientAsync(intruder);
+        var session = await McpInitializeAsync(mcp);
 
-        var call = await McpCallAsync(intruder.Client, session, "tools/call", new
+        var call = await McpCallAsync(mcp, session, "tools/call", new
         {
             name = "record_trade",
             arguments = new { ticker = "OWNED", type = "Sell", quantity = 3, priceArs = 1, usdRate = 1000 },

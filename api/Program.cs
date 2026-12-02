@@ -2,6 +2,7 @@ using api.Data;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using api.Mcp;
@@ -71,47 +72,68 @@ var connectionString = $"Host={dbHost};Port={dbPort};Database={dbName};Username=
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+// Two bearer schemes with the same key and issuer but separate audiences (TokenAudiences):
+// Web for the REST API, Mcp for /mcp. Requests pick the scheme by path, and each endpoint's
+// policy also names its scheme, so a token is only ever checked against its own audience.
+var jwtKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!));
+TokenValidationParameters ValidationParameters(IEnumerable<string> audiences) => new()
+{
+    ValidateIssuer = true,
+    ValidateAudience = true,
+    ValidateLifetime = true,
+    ValidateIssuerSigningKey = true,
+    ValidIssuer = builder.Configuration["Jwt:Issuer"],
+    ValidAudiences = audiences,
+    IssuerSigningKey = jwtKey
+};
+
+// Access tokens are stateless JWTs: check the ones revoked before expiring (logout,
+// disconnected MCP clients). Tokens without a jti can't be revoked, so they aren't accepted.
+// MCP tokens carry client_id and web tokens don't, which also keeps the legacy MCP tokens
+// (issued with the web audience) out of the REST API.
+async Task ValidateToken(TokenValidatedContext context, bool mcp)
+{
+    var token = AccessTokenInfo.From(context.SecurityToken);
+    var userIdValue = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    if (token is null || !Guid.TryParse(userIdValue, out var userId))
     {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["Jwt:Issuer"],
-            ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
-        };
-        // MCP clients discover how to log in from the 401 on /mcp (MCP authorization spec):
-        // point them to the protected resource metadata served by OAuthController.
+        context.Fail("Token without jti or user.");
+        return;
+    }
+    if (mcp != token.ClientId is not null)
+    {
+        context.Fail("Token issued for another audience.");
+        return;
+    }
+    var revocation = context.HttpContext.RequestServices.GetRequiredService<ITokenRevocationService>();
+    if (await revocation.IsRevokedAsync(userId, token))
+    {
+        context.Fail("Token revoked.");
+        return;
+    }
+    context.HttpContext.Items[AccessTokenInfo.HttpContextKey] = token;
+}
+
+const string SelectByPath = "SelectByPath";
+builder.Services.AddAuthentication(SelectByPath)
+    .AddPolicyScheme(SelectByPath, null, options =>
+        options.ForwardDefaultSelector = context =>
+            context.Request.Path.StartsWithSegments(TokenAudiences.McpPath) ? TokenAudiences.McpScheme : TokenAudiences.WebScheme)
+    .AddJwtBearer(TokenAudiences.WebScheme, options =>
+    {
+        options.TokenValidationParameters = ValidationParameters([TokenAudiences.Web(builder.Configuration)]);
+        options.Events = new JwtBearerEvents { OnTokenValidated = context => ValidateToken(context, mcp: false) };
+    })
+    .AddJwtBearer(TokenAudiences.McpScheme, options =>
+    {
+        options.TokenValidationParameters = ValidationParameters(TokenAudiences.ValidMcpAudiences(builder.Configuration));
         options.Events = new JwtBearerEvents
         {
-            // Access tokens are stateless JWTs: check the ones revoked before expiring
-            // (logout, disconnected MCP clients). Tokens without a jti can't be revoked,
-            // so they aren't accepted.
-            OnTokenValidated = async context =>
-            {
-                var token = AccessTokenInfo.From(context.SecurityToken);
-                var userIdValue = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                if (token is null || !Guid.TryParse(userIdValue, out var userId))
-                {
-                    context.Fail("Token without jti or user.");
-                    return;
-                }
-                var revocation = context.HttpContext.RequestServices.GetRequiredService<ITokenRevocationService>();
-                if (await revocation.IsRevokedAsync(userId, token))
-                {
-                    context.Fail("Token revoked.");
-                    return;
-                }
-                context.HttpContext.Items[AccessTokenInfo.HttpContextKey] = token;
-            },
+            OnTokenValidated = context => ValidateToken(context, mcp: true),
+            // MCP clients discover how to log in from the 401 on /mcp (MCP authorization spec):
+            // point them to the protected resource metadata served by OAuthController.
             OnChallenge = context =>
             {
-                if (!context.Request.Path.StartsWithSegments("/mcp"))
-                    return Task.CompletedTask;
                 var request = context.Request;
                 var proto = request.Headers["X-Forwarded-Proto"].FirstOrDefault()?.Split(',')[0].Trim() ?? request.Scheme;
                 var issuer = builder.Configuration["OAuth:Issuer"]?.TrimEnd('/') ?? $"{proto}://{request.Host}";
@@ -123,6 +145,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             }
         };
     });
+
+builder.Services.AddAuthorization(options =>
+{
+    // [Authorize] on the controllers: web tokens only.
+    options.DefaultPolicy = new AuthorizationPolicyBuilder(TokenAudiences.WebScheme).RequireAuthenticatedUser().Build();
+    options.AddPolicy(TokenAudiences.McpPolicy, policy =>
+        policy.AddAuthenticationSchemes(TokenAudiences.McpScheme).RequireAuthenticatedUser());
+});
 
 builder.Services.AddControllers(options => options.Filters.Add<ApiExceptionFilter>())
     .AddJsonOptions(options =>
@@ -158,6 +188,6 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapControllers();
-app.MapMcp("/mcp").RequireAuthorization();
+app.MapMcp(TokenAudiences.McpPath).RequireAuthorization(TokenAudiences.McpPolicy);
 
 app.Run();

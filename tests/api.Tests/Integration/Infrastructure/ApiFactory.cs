@@ -22,6 +22,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public const string JwtKey = "integration-tests-only-signing-key-0123456789abcdef";
     public const string Issuer = "http://localhost";
     public const string Audience = "finance-app-tests";
+    // Tokens for MCP clients are issued for the MCP resource: {OAuth:Issuer}/mcp.
+    public const string McpAudience = Issuer + "/mcp";
 
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:16")
         .WithDatabase("finance_tests")

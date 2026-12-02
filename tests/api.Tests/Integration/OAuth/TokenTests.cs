@@ -19,7 +19,7 @@ public class TokenTests(ApiFactory api)
     // ---------- authorization_code ----------
 
     [Fact]
-    public async Task ExchangeCode_CorrectVerifier_ReturnsBearerTokensUsableOnApi()
+    public async Task ExchangeCode_CorrectVerifier_ReturnsBearerTokensUsableOnMcp()
     {
         var user = await api.CreateUserAsync();
         var client = await api.RegisterClientAsync();
@@ -33,7 +33,7 @@ public class TokenTests(ApiFactory api)
         Assert.Equal("Bearer", tokens.TokenType);
         Assert.Equal(86400, tokens.ExpiresIn);
         Assert.False(string.IsNullOrEmpty(tokens.RefreshToken));
-        Assert.Equal(HttpStatusCode.OK, (await api.GetWithToken("/api/account", tokens.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await api.McpStatusWithToken(tokens.AccessToken));
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public class TokenTests(ApiFactory api)
         var next = await response.ReadTokens();
         Assert.NotEqual(tokens.RefreshToken, next.RefreshToken);
         Assert.NotEqual(tokens.AccessToken, next.AccessToken);
-        Assert.Equal(HttpStatusCode.OK, (await api.GetWithToken("/api/account", next.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await api.McpStatusWithToken(next.AccessToken));
     }
 
     [Fact]
