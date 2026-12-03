@@ -158,8 +158,17 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
         if (stored is null || stored.ClientId != client.Id || stored.ExpiresAt < DateTime.UtcNow)
             throw new OAuthException("invalid_grant", "Invalid or expired refresh token.");
 
+        // Saved together with the new token. If a parallel request already used it, the
+        // delete finds no row and EF throws: that request won.
         db.OAuthRefreshTokens.Remove(stored);
-        return await IssueTokensAsync(client, stored.User);
+        try
+        {
+            return await IssueTokensAsync(client, stored.User);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new OAuthException("invalid_grant", "Invalid or expired refresh token.");
+        }
     }
 
     private async Task<OAuthTokenResult> IssueTokensAsync(OAuthClient client, User user)
