@@ -1,13 +1,14 @@
 using api.Data;
 using api.DTOs;
 using api.Exceptions;
+using api.Infrastructure;
 using api.Models;
 using api.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace api.Services;
 
-public class InvestmentService(AppDbContext db) : IInvestmentService
+public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmentService
 {
     // Keys of the palette the frontend knows how to render.
     public static readonly HashSet<string> Colors =
@@ -395,7 +396,7 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
             .FirstOrDefaultAsync(h => h.Id == holdingId && h.UserId == userId)
         ?? throw new NotFoundException("Holding not found.");
 
-    private static DateOnly ValidateDate(DateOnly? date)
+    private DateOnly ValidateDate(DateOnly? date)
     {
         var today = TodayInArgentina();
         var d = date ?? today;
@@ -406,7 +407,7 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
         return d;
     }
 
-    private static InvestmentTrade NewTrade(Guid userId, Guid holdingId, TradeInputDto input)
+    private InvestmentTrade NewTrade(Guid userId, Guid holdingId, TradeInputDto input)
     {
         var date = ValidateDate(input.Date);
         if (input.Quantity <= 0)
@@ -547,11 +548,9 @@ public class InvestmentService(AppDbContext db) : IInvestmentService
     private static InvestmentHoldingDto HoldingOf(InvestmentPortfolioDto portfolio, Guid holdingId) =>
         portfolio.Groups.SelectMany(g => g.Holdings).First(h => h.Id == holdingId);
 
-    // Argentina has no DST, so a fixed offset gives its calendar day without relying on
-    // the host's time zone database.
-    private static DateOnly TodayInArgentina() => ArgentinaDay(DateTime.UtcNow);
+    private DateOnly TodayInArgentina() => ArgentinaTime.Today(clock);
 
-    private static DateOnly ArgentinaDay(DateTime utc) => DateOnly.FromDateTime(utc.AddHours(-3));
+    private static DateOnly ArgentinaDay(DateTime utc) => ArgentinaTime.DayOf(utc);
 
     // Sets a new price keeping the one it replaces as the "previous" to compare against.
     // When the current price is from today already and there's a previous one, it stays:

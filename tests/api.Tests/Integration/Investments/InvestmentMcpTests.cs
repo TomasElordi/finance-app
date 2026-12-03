@@ -32,7 +32,7 @@ public class InvestmentMcpTests(ApiFactory api)
     private (InvestmentTools Tools, IAsyncDisposable Db) ToolsFor(Guid userId)
     {
         var db = api.CreateDbContext();
-        return (new InvestmentTools(new InvestmentService(db), new FixedUser(userId)), db);
+        return (new InvestmentTools(new InvestmentService(db, TimeProvider.System), new FixedUser(userId), TimeProvider.System), db);
     }
 
     private async Task<(TestUser Owner, InvestmentHoldingDto Holding)> CreateOwnerAsync()

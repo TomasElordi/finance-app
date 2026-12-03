@@ -1,6 +1,7 @@
 using api.Data;
 using api.DTOs;
 using api.Exceptions;
+using api.Infrastructure;
 using api.Models;
 using api.Models.Enums;
 using Mapster;
@@ -8,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace api.Services;
 
-public class EntryService(AppDbContext db) : IEntryService
+public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
 {
     private static readonly HashSet<NatureType> DebitNormalNatures = [NatureType.Asset, NatureType.Expense];
     private const string RetainedEarningsAccountName = "Resultados Anteriores";
@@ -315,8 +316,9 @@ public class EntryService(AppDbContext db) : IEntryService
 
     public async Task<EntryResponseDto> CreateClosingEntryAsync(Guid userId)
     {
-        // Closes the previous month: everything up to its last day
-        var periodEnd = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        // Closes the month before the current one in Argentina: everything up to its last day
+        var (year, month) = ArgentinaTime.CurrentPeriod(clock);
+        var periodEnd = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         var periodStart = periodEnd.AddMonths(-1);
         var closingDate = periodEnd.AddDays(-1);
 

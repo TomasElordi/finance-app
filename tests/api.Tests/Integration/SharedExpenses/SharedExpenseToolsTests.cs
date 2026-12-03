@@ -12,7 +12,7 @@ namespace api.Tests.Integration.SharedExpenses;
 [Collection(ApiCollection.Name)]
 public class SharedExpenseToolsTests(ApiFactory api)
 {
-    private static SharedExpenseTools Tools(McpToolScope scope) => new(scope.Service<ISharedGroupService>(), scope.Accessor);
+    private static SharedExpenseTools Tools(McpToolScope scope) => new(scope.Service<ISharedGroupService>(), scope.Accessor, TimeProvider.System);
 
     private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
 

@@ -10,7 +10,7 @@ namespace api.Tests.Integration.Cards;
 [Collection(ApiCollection.Name)]
 public class CardToolsTests(ApiFactory api)
 {
-    private CardTools Tools(McpToolScope scope) => new(scope.Service<ICardService>(), scope.Accessor);
+    private CardTools Tools(McpToolScope scope) => new(scope.Service<ICardService>(), scope.Accessor, TimeProvider.System);
 
     [Fact]
     public async Task CreateCardItem_Installments_AppearsOnStatementForTheCaller()
