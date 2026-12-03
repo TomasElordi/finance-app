@@ -4,6 +4,7 @@ using api.Exceptions;
 using api.Models;
 using api.Models.Enums;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace api.Services;
 
@@ -223,13 +224,23 @@ public class CardService(AppDbContext db) : ICardService
         if (string.Equals(name, OwnerName, StringComparison.OrdinalIgnoreCase))
             throw new ValidationException($"\"{OwnerName}\" está reservado para tus propios gastos.");
 
+        const string duplicate = "Ya existe una persona con ese nombre.";
         var lower = name.ToLower();
         if (await db.People.AnyAsync(p => p.UserId == userId && p.Name.ToLower() == lower))
-            throw new ConflictException("Ya existe una persona con ese nombre.");
+            throw new ConflictException(duplicate);
 
         var person = new Person { Id = Guid.NewGuid(), UserId = userId, Name = name };
         db.People.Add(person);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        // Two requests at once can both pass the check above; the unique index on
+        // (user_id, lower(name)) lets only one of them in.
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new ConflictException(duplicate);
+        }
         return new PersonDto { Id = person.Id, Name = person.Name };
     }
 
