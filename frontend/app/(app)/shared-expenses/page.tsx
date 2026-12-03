@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { parsePeriod } from "@/src/shared/lib/period";
 import SharedExpensesSection from "@/src/features/shared-expenses/components/shared-expenses-section";
 import SharedExpensesSkeleton from "@/src/features/shared-expenses/components/shared-expenses-skeleton";
 
@@ -14,9 +15,7 @@ export default function SharedExpensesPage({ searchParams }: { searchParams: Sea
 
 async function SharedExpensesSectionWrapper({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const now = new Date();
-  const year = params.year ? parseInt(params.year) : now.getFullYear();
-  const month = params.month ? parseInt(params.month) : now.getMonth() + 1;
+  const { year, month } = parsePeriod(params);
 
   return (
     <SharedExpensesSection

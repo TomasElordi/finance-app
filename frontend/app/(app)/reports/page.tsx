@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { parsePeriod, parseYear } from "@/src/shared/lib/period";
 import ReportsSection from "@/src/features/reports/components/reports-section";
 import ReportsSkeleton from "@/src/features/reports/components/reports-skeleton";
 
@@ -20,10 +21,8 @@ async function ReportsSectionWrapper({
   searchParams: Promise<{ tab?: string; year?: string; month?: string; bsYear?: string }>;
 }) {
   const params = await searchParams;
-  const now = new Date();
-  const year = params.year ? parseInt(params.year) : now.getFullYear();
-  const month = params.month ? parseInt(params.month) : now.getMonth() + 1;
-  const bsYear = params.bsYear ? parseInt(params.bsYear) : now.getFullYear();
+  const { year, month } = parsePeriod(params);
+  const bsYear = parseYear(params.bsYear);
   const tab = params.tab === "balance" ? "balance" : "income";
 
   return <ReportsSection tab={tab} year={year} month={month} bsYear={bsYear} />;

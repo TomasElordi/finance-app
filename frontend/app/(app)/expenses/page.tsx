@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { parsePeriod } from "@/src/shared/lib/period";
 import ExpensesSection from "@/src/features/expenses/components/expenses-section";
 import ExpensesSkeleton from "@/src/features/expenses/components/expenses-skeleton";
 
@@ -16,11 +17,7 @@ export default function ExpensesPage({ searchParams }: { searchParams: ExpensesS
 
 async function ExpensesSectionWrapper({ searchParams }: { searchParams: ExpensesSearchParams }) {
   const params = await searchParams;
-  const now = new Date();
-  const parsedYear = params.year ? parseInt(params.year) : NaN;
-  const parsedMonth = params.month ? parseInt(params.month) : NaN;
-  const year = parsedYear >= 2000 && parsedYear <= 2100 ? parsedYear : now.getFullYear();
-  const month = parsedMonth >= 1 && parsedMonth <= 12 ? parsedMonth : now.getMonth() + 1;
+  const { year, month } = parsePeriod(params);
   const accountId = params.account && UUID_PATTERN.test(params.account) ? params.account : undefined;
 
   return <ExpensesSection year={year} month={month} accountId={accountId} />;
