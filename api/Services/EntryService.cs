@@ -13,7 +13,7 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
 {
     private static readonly HashSet<NatureType> DebitNormalNatures = [NatureType.Asset, NatureType.Expense];
     private const string RetainedEarningsAccountName = "Resultados Anteriores";
-    private const string ClosingLockPrefix = "close-month:";
+    private const string JournalLockPrefix = "journal:";
     // Upper bounds for one request, so a single call can't make the API do unbounded work.
     public const int MaxLinesPerEntry = 50;
     public const int MaxEntriesPerBulk = 200;
@@ -24,6 +24,37 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
         throw new ValidationException(position is null
             ? $"An entry can't have more than {MaxLinesPerEntry} lines."
             : $"El asiento en la posición {position} tiene más de {MaxLinesPerEntry} líneas.");
+    }
+
+    // Writes to one user's journal run one at a time: the lock is held until the transaction
+    // ends. Closing a month takes it too, so an entry can't slip into a month while it's
+    // being closed, and two closings of the same month can't both pass the "already closed"
+    // check. Call it right after beginning the transaction; an early throw disposes the
+    // transaction, which rolls back and releases the lock.
+    private async Task LockJournalAsync(Guid userId) =>
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({JournalLockPrefix + userId}, 0))");
+
+    // The first instant after the user's last closed month, or null if they never closed one.
+    // Closing entries are dated on the last day of the month they close, at 00:00 UTC.
+    private async Task<DateTime?> ClosedUntilAsync(Guid userId)
+    {
+        var lastClosing = await db.Entries
+            .Where(e => e.UserId == userId && e.IsClosing)
+            .MaxAsync(e => (DateTime?)e.Date);
+        return lastClosing?.Date.AddDays(1);
+    }
+
+    // A closed month's result was already moved to "Resultados Anteriores": changing its
+    // entries would leave the closing out of date. To change it, delete the closings from the
+    // latest one back to that month, which reopens them, and close again.
+    internal static void EnsureMonthIsOpen(DateTime date, DateTime? closedUntil, int? position = null)
+    {
+        if (closedUntil is not { } limit || date >= limit) return;
+        var reason = $"el mes {date:MM/yyyy} ya está cerrado. Para modificarlo, borrá los cierres desde el último hasta ese mes y volvé a cerrar.";
+        throw new ValidationException(position is null
+            ? char.ToUpperInvariant(reason[0]) + reason[1..]
+            : $"El asiento en la posición {position} no se puede cargar: {reason}");
     }
 
     private async Task ApplyBalanceDeltasAsync(IEnumerable<EntryLine> lines, bool reverse = false)
@@ -114,6 +145,8 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
         await using var tx = await db.Database.BeginTransactionAsync();
         try
         {
+            await LockJournalAsync(userId);
+            EnsureMonthIsOpen(entry.Date, await ClosedUntilAsync(userId));
             await ApplyBalanceDeltasAsync(entry.EntryLines);
             db.Entries.Add(entry);
             await db.SaveChangesAsync();
@@ -130,7 +163,7 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
             throw;
         }
 
-        return new EntryResponseDto { Id = entry.Id, Date = entry.Date, Title = entry.Title, Description = entry.Description, EntryLines = entry.EntryLines.Adapt<List<EntryLineResponseDto>>() };
+        return new EntryResponseDto { Id = entry.Id, Date = entry.Date, IsClosing = entry.IsClosing, Title = entry.Title, Description = entry.Description, EntryLines = entry.EntryLines.Adapt<List<EntryLineResponseDto>>() };
     }
 
     public async Task<List<EntryResponseDto>> CreateEntriesAsync(Guid userId, ICollection<PostEntryRequestDto> dtos)
@@ -191,6 +224,10 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
         await using var tx = await db.Database.BeginTransactionAsync();
         try
         {
+            await LockJournalAsync(userId);
+            var closedUntil = await ClosedUntilAsync(userId);
+            for (var i = 0; i < entries.Count; i++)
+                EnsureMonthIsOpen(entries[i].Date, closedUntil, i + 1);
             await ApplyBalanceDeltasAsync(entries.SelectMany(e => e.EntryLines));
             db.Entries.AddRange(entries);
             await db.SaveChangesAsync();
@@ -227,6 +264,11 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
         if (entry == null)
             return null;
 
+        if (entry.IsClosing)
+            throw new ValidationException("Los asientos de cierre no se pueden editar. Para reabrir el mes, borrá el último cierre.");
+
+        var newDate = ValidateDate(dto.Date);
+
         if (!dto.EntryLines.Any())
             throw new ValidationException("Entry must have at least one line.");
         ValidateLineCount(dto.EntryLines.Count);
@@ -256,12 +298,18 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
         await using var tx = await db.Database.BeginTransactionAsync();
         try
         {
+            await LockJournalAsync(userId);
+            // Both ends: an entry can't be moved out of a closed month, nor into one.
+            var closedUntil = await ClosedUntilAsync(userId);
+            EnsureMonthIsOpen(entry.Date, closedUntil);
+            EnsureMonthIsOpen(newDate, closedUntil);
+
             await ApplyBalanceDeltasAsync(entry.EntryLines, reverse: true);
             await ApplyBalanceDeltasAsync(newLines);
 
             entry.Title = dto.Title;
             entry.Description = dto.Description;
-            entry.Date = ValidateDate(dto.Date);
+            entry.Date = newDate;
 
             db.EntryLines.RemoveRange(entry.EntryLines);
             db.EntryLines.AddRange(newLines);
@@ -279,7 +327,7 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
             throw;
         }
 
-        return new EntryResponseDto { Id = entry.Id, Date = entry.Date, Title = entry.Title, Description = entry.Description, EntryLines = newLines.Adapt<List<EntryLineResponseDto>>() };
+        return new EntryResponseDto { Id = entry.Id, Date = entry.Date, IsClosing = entry.IsClosing, Title = entry.Title, Description = entry.Description, EntryLines = newLines.Adapt<List<EntryLineResponseDto>>() };
     }
 
     public async Task<bool> DeleteEntryAsync(Guid userId, Guid entryId)
@@ -295,6 +343,21 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
         await using var tx = await db.Database.BeginTransactionAsync();
         try
         {
+            await LockJournalAsync(userId);
+            if (entry.IsClosing)
+            {
+                // Deleting the latest closing reopens its month. An older one can't go:
+                // the later closings were computed on top of it.
+                var hasLaterClosing = await db.Entries.AnyAsync(e =>
+                    e.UserId == userId && e.IsClosing && e.Id != entry.Id && e.Date >= entry.Date);
+                if (hasLaterClosing)
+                    throw new ValidationException("Solo se puede borrar el último cierre. Borrá primero los cierres posteriores.");
+            }
+            else
+            {
+                EnsureMonthIsOpen(entry.Date, await ClosedUntilAsync(userId));
+            }
+
             await ApplyBalanceDeltasAsync(entry.EntryLines, reverse: true);
             db.Entries.Remove(entry);
             await db.SaveChangesAsync();
@@ -322,13 +385,10 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
         var periodStart = periodEnd.AddMonths(-1);
         var closingDate = periodEnd.AddDays(-1);
 
-        // Closings of the same user run one at a time: the lock is held until the transaction
-        // ends, so a concurrent request waits here and then sees the closing the first one
-        // committed. Without it both could pass the check below and close the month twice.
-        // Every early throw below disposes the transaction, which rolls back and releases the lock.
+        // A concurrent request waits on the lock and then sees the closing the first one
+        // committed, so the month can't be closed twice.
         await using var tx = await db.Database.BeginTransactionAsync();
-        await db.Database.ExecuteSqlAsync(
-            $"SELECT pg_advisory_xact_lock(hashtextextended({ClosingLockPrefix + userId}, 0))");
+        await LockJournalAsync(userId);
 
         var alreadyClosed = await db.Entries
             .AnyAsync(e => e.UserId == userId && e.IsClosing && e.Date >= periodStart && e.Date < periodEnd);
@@ -416,7 +476,7 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
             throw;
         }
 
-        return new EntryResponseDto { Id = entry.Id, Date = entry.Date, Title = entry.Title, Description = entry.Description, EntryLines = entry.EntryLines.Adapt<List<EntryLineResponseDto>>() };
+        return new EntryResponseDto { Id = entry.Id, Date = entry.Date, IsClosing = entry.IsClosing, Title = entry.Title, Description = entry.Description, EntryLines = entry.EntryLines.Adapt<List<EntryLineResponseDto>>() };
     }
 
     // Also called for MCP input, which skips the DTO annotations.
