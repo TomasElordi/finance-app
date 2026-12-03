@@ -9,7 +9,7 @@ import AlertConfirm from "@/src/shared/components/alert-confirm";
 
 const initialState: ActionState = { status: "idle" };
 
-export default function DeleteEntryForm({ id }: { id: string }) {
+export default function DeleteEntryForm({ id, isClosing = false }: { id: string; isClosing?: boolean }) {
   const [state, formAction, pending] = useActionState(
     deleteEntryAction,
     initialState,
@@ -32,8 +32,12 @@ export default function DeleteEntryForm({ id }: { id: string }) {
   return (
     <>
       <AlertConfirm
-        title="¿Estás seguro que quieres eliminar este asiento contable?"
-        description="Esta acción no se puede deshacer."
+        title={isClosing ? "¿Reabrir el mes?" : "¿Estás seguro que quieres eliminar este asiento contable?"}
+        description={
+          isClosing
+            ? "Se borra el asiento de cierre y los saldos de Resultado vuelven a como estaban. Solo se puede borrar el último cierre."
+            : "Esta acción no se puede deshacer."
+        }
         open={alertConfirmOpen}
         onConfirm={onAlertConfirm}
         onCancel={onAlertCancel}
@@ -45,7 +49,7 @@ export default function DeleteEntryForm({ id }: { id: string }) {
           variant="ghost"
           size="icon-sm"
           disabled={pending || isPending}
-          aria-label="Eliminar asiento"
+          aria-label={isClosing ? "Borrar cierre" : "Eliminar asiento"}
         >
           <Trash2 className="h-4 w-4 text-destructive" />
         </Button>

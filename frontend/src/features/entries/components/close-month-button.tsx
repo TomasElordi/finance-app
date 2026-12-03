@@ -32,7 +32,7 @@ export default function CloseMonthButton() {
     <>
       <AlertConfirm
         title="¿Cerrar el mes?"
-        description="Se van a cancelar los saldos de todas las cuentas de Resultado Positivo y Negativo, transfiriendo la diferencia a Resultados Anteriores. Esta acción no se puede deshacer."
+        description="Se van a cancelar los saldos de todas las cuentas de Resultado Positivo y Negativo del mes anterior, transfiriendo la diferencia a Resultados Anteriores. Después no se van a poder cargar, editar ni borrar asientos de ese mes; para hacerlo, borrá el asiento de cierre."
         confirmText="Cerrar mes"
         open={alertConfirmOpen}
         onConfirm={onAlertConfirm}

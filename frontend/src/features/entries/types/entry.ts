@@ -10,6 +10,8 @@ export interface Entry {
   title: string;
   description?: string;
   date: string;
+  // Closing entries (cierre de mes) can't be edited; deleting the latest one reopens its month.
+  isClosing?: boolean;
   entryLines: EntryLine[];
 }
 
