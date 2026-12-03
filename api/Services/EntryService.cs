@@ -100,6 +100,7 @@ public class EntryService(AppDbContext db) : IEntryService
         foreach (var lineDto in dto.EntryLines)
         {
             ValidateAmount(lineDto.Amount);
+            ValidateLineType(lineDto.Type);
 
             var line = new EntryLine { Id = Guid.NewGuid(), AccountId = lineDto.AccountId, Amount = lineDto.Amount, Type = lineDto.Type, EntryId = entry.Id };
             sum += lineDto.Type == EntryLineType.Credit ? lineDto.Amount : -lineDto.Amount;
@@ -173,6 +174,7 @@ public class EntryService(AppDbContext db) : IEntryService
                 if (lineDto.Amount <= 0)
                     throw new ValidationException($"El asiento en la posición {position} tiene un monto inválido.");
                 ValidateAmount(lineDto.Amount);
+                ValidateLineType(lineDto.Type);
 
                 var line = new EntryLine { Id = Guid.NewGuid(), AccountId = lineDto.AccountId, Amount = lineDto.Amount, Type = lineDto.Type, EntryId = entry.Id };
                 sum += lineDto.Type == EntryLineType.Credit ? lineDto.Amount : -lineDto.Amount;
@@ -241,6 +243,7 @@ public class EntryService(AppDbContext db) : IEntryService
         foreach (var lineDto in dto.EntryLines)
         {
             ValidateAmount(lineDto.Amount);
+            ValidateLineType(lineDto.Type);
 
             sum += lineDto.Type == EntryLineType.Credit ? lineDto.Amount : -lineDto.Amount;
             newLines.Add(new EntryLine { Id = Guid.NewGuid(), AccountId = lineDto.AccountId, Amount = lineDto.Amount, Type = lineDto.Type, EntryId = entry.Id });
@@ -422,6 +425,14 @@ public class EntryService(AppDbContext db) : IEntryService
         Money.EnsureWithinLimit(amount);
         if (decimal.Round(amount, 2) != amount)
             throw new ValidationException("Amounts can't have more than 2 decimals.");
+    }
+
+    // A value outside the enum would count as one kind of line in the balance check and as
+    // the other when updating balances, leaving the books out of balance.
+    internal static void ValidateLineType(EntryLineType type)
+    {
+        if (!Enum.IsDefined(type))
+            throw new ValidationException("Line type must be Debit or Credit.");
     }
 
     internal static DateTime ValidateDate(DateTimeOffset date)

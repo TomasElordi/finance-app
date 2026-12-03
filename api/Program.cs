@@ -157,7 +157,8 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddControllers(options => options.Filters.Add<ApiExceptionFilter>())
     .AddJsonOptions(options =>
     {
-        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        // Names only: a number that isn't a member would deserialize as a raw value (StrictEnumConverter).
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
     });
 builder.Host.UseSerilog((context, config) =>
 {

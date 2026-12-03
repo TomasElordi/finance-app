@@ -5,7 +5,7 @@ import { ApiResponse } from "@/src/shared/types/api";
 import { revalidateTag, refresh } from "next/cache";
 import { CreateAccountSchema } from "@/src/features/accounts/types/create-account-schema";
 import { CreateAccountActionState } from "@/src/features/accounts/types/create-account-action-state";
-import { Account } from "@/src/features/accounts/types/account";
+import { Account, NatureType } from "@/src/features/accounts/types/account";
 
 export async function createAccountAction(
   _prevState: CreateAccountActionState,
@@ -33,7 +33,8 @@ export async function createAccountAction(
     const response = await serverFetch<ApiResponse<Account>>("/account", {
       method: "POST",
       auth: true,
-      body: JSON.stringify(parsed.data),
+      // The API takes enum names only ("Equity", not 2).
+      body: JSON.stringify({ name: parsed.data.name, nature: NatureType[parsed.data.nature] }),
     });
 
     if (response && !response.success) {

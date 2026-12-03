@@ -33,6 +33,7 @@ El repo es público. Todo lo que se commitea queda en el historial para siempre.
 ## Entrada del usuario
 
 - Validá en el service: largo, rango, `Money.EnsureWithinLimit`, `Period.Validate` y tamaño de las colecciones.
+- Los enums entran solo por nombre (`"Debit"`, nunca `1`): cada enum de `Models/Enums` lleva `[JsonConverter(typeof(StrictEnumConverter<T>))]` (un test lo exige) y el service valida `Enum.IsDefined`, porque las tools MCP arman los DTOs sin pasar por JSON.
 - Los endpoints anónimos que crean filas o verifican contraseñas llevan `[EnableRateLimiting(...)]` (`Infrastructure/RateLimiting.cs`).
 - Usá siempre EF/LINQ o consultas parametrizadas. Nunca SQL concatenado.
 - En el frontend, los segmentos de URL se arman con `apiPath`, que rechaza `..`, `/`, `?` y `#`.

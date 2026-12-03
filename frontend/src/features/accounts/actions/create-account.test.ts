@@ -30,7 +30,7 @@ describe("createAccountAction", () => {
     expect(fetchMock).toHaveBeenCalledWith("/account", {
       method: "POST",
       auth: true,
-      body: JSON.stringify({ name: "Caja", nature: 2 }),
+      body: JSON.stringify({ name: "Caja", nature: "Equity" }),
     });
     expect(revalidateTag).toHaveBeenCalledWith("accounts", {});
     expect(refresh).toHaveBeenCalled();
