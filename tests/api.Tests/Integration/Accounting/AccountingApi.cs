@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc.Testing;
+using api.Infrastructure;
 using System.Net;
 using System.Security.Claims;
 using api.DTOs;
@@ -59,15 +61,18 @@ public static class AccountingApi
 
     public static DateTimeOffset Utc(int year, int month, int day) => new(year, month, day, 12, 0, 0, TimeSpan.Zero);
 
-    // The month close-month closes: the calendar month before the current one (UTC).
-    public static DateTimeOffset InPreviousMonth(int day = 10)
-    {
-        var firstOfThisMonth = new DateTimeOffset(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 12, 0, 0, TimeSpan.Zero);
-        return firstOfThisMonth.AddMonths(-1).AddDays(day - 1);
-    }
+    // The month close-month closes: the calendar month before the current one in Argentina,
+    // like the API, so these don't break between 21:00 and midnight on a month's last day.
+    public static DateTimeOffset InPreviousMonth(int day = 10) =>
+        FirstOfCurrentMonth().AddMonths(-1).AddDays(day - 1);
 
-    public static DateTimeOffset InCurrentMonth() =>
-        new(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 12, 0, 0, TimeSpan.Zero);
+    public static DateTimeOffset InCurrentMonth() => FirstOfCurrentMonth();
+
+    private static DateTimeOffset FirstOfCurrentMonth()
+    {
+        var (year, month) = ArgentinaTime.CurrentPeriod(TimeProvider.System);
+        return new(year, month, 1, 12, 0, 0, TimeSpan.Zero);
+    }
 }
 
 public sealed record Chart(
@@ -83,7 +88,8 @@ public sealed class McpSession : IDisposable
 {
     private readonly IServiceScope _scope;
 
-    public McpSession(ApiFactory factory, Guid userId)
+    // `clock` pins "today" for the tools' defaults; the real clock if left out.
+    public McpSession(WebApplicationFactory<Program> factory, Guid userId, TimeProvider? clock = null)
     {
         _scope = factory.Services.CreateScope();
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
@@ -91,8 +97,8 @@ public sealed class McpSession : IDisposable
         var accessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = principal } };
         var sp = _scope.ServiceProvider;
         Entries = new EntryTools(sp.GetRequiredService<IEntryService>(), sp.GetRequiredService<IAccountService>(), accessor);
-        Budgets = new BudgetTools(sp.GetRequiredService<IBudgetService>(), accessor);
-        Reports = new ReportTools(sp.GetRequiredService<IReportService>(), accessor);
+        Budgets = new BudgetTools(sp.GetRequiredService<IBudgetService>(), accessor, clock ?? TimeProvider.System);
+        Reports = new ReportTools(sp.GetRequiredService<IReportService>(), accessor, clock ?? TimeProvider.System);
     }
 
     public EntryTools Entries { get; }

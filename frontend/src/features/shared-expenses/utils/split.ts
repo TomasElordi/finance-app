@@ -1,3 +1,5 @@
+import { argentinaToday, argentinaTodayIso } from "@/src/shared/lib/argentina-date";
+
 // Split math works in cents so the parts always add up exactly to the total.
 
 export type SplitMode = "equal" | "percent" | "amount";
@@ -50,9 +52,8 @@ export function detectMode(
   return { mode: "amount", percents: [] };
 }
 
-export function todayIso(): string {
-  const d = new Date();
-  return isoDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+export function todayIso(now: Date = new Date()): string {
+  return argentinaTodayIso(now);
 }
 
 export function isoDate(year: number, month: number, day: number): string {
@@ -61,9 +62,9 @@ export function isoDate(year: number, month: number, day: number): string {
 
 // Default date for a new record while viewing year/month: today if it's that
 // month, otherwise the first day of it.
-export function defaultDateFor(year: number, month: number): string {
-  const now = new Date();
-  return now.getFullYear() === year && now.getMonth() + 1 === month ? todayIso() : isoDate(year, month, 1);
+export function defaultDateFor(year: number, month: number, now: Date = new Date()): string {
+  const today = argentinaToday(now);
+  return today.year === year && today.month === month ? todayIso(now) : isoDate(year, month, 1);
 }
 
 export function formatShortDate(iso: string): string {

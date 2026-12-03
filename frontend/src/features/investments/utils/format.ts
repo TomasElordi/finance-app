@@ -1,3 +1,4 @@
+import { argentinaTodayIso } from "@/src/shared/lib/argentina-date";
 import { GroupColor } from "../types/investment";
 
 export type DisplayCurrency = "USD" | "ARS";
@@ -46,9 +47,8 @@ export function targetIsOff(targetPercent: number): boolean {
   return Math.abs(targetPercent - 100) > 0.05;
 }
 
-// Argentina has no DST: UTC-3 gives its calendar day, matching the API.
 export function todayInArgentina(): string {
-  return new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return argentinaTodayIso();
 }
 
 export function formatDate(date: string): string {

@@ -58,6 +58,8 @@ public class ThingController(IThingService things) : ApiControllerBase
   - Períodos: `Period.Validate(year, month)` antes de cualquier `new DateTime(year, month, 1)`.
   - Colecciones: tamaño máximo (por ejemplo `MaxHoldings`), sin duplicados.
   - Fechas: no futuras, si aplica.
+- **"Hoy" es el día de Argentina**, no el de UTC (desde las 21:00 del último día del mes, UTC ya está en el mes siguiente). Usá `ArgentinaTime.Today(clock)` o `ArgentinaTime.CurrentPeriod(clock)` con el `TimeProvider` inyectado, nunca `DateTime.UtcNow` para calcular un día o un mes. En los tests, `api.At(instante)` o `new FixedClock(instante)` fijan el reloj. En el frontend, `argentinaToday()` de `src/shared/lib/argentina-date.ts`.
+- **Meses cerrados:** los asientos de cierre no se editan y solo se puede borrar el último (eso reabre el mes). No se crean, editan ni borran asientos con fecha en un mes cerrado (`EntryService.EnsureMonthIsOpen`).
 - **Ownership en la consulta**, no después:
 
   ```csharp

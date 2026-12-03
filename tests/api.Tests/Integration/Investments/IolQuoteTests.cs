@@ -68,7 +68,7 @@ public class IolQuoteTests(ApiFactory api)
             IolHandler = iolHandler,
             DollarHandler = dollarHandler,
             Logger = logger,
-            Service = new InvestmentQuoteService(db, new InvestmentService(db),
+            Service = new InvestmentQuoteService(db, new InvestmentService(db, TimeProvider.System),
                 new FakeHttpClientFactory(iolHandler, dollarHandler), logger),
         };
     }

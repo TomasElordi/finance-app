@@ -1,3 +1,4 @@
+using api.Infrastructure;
 using System.Net;
 using api.DTOs;
 using api.Models.Enums;
@@ -17,7 +18,8 @@ public class CloseMonthTests(ApiFactory api)
 
     private static DateTime LastDayOfPreviousMonth()
     {
-        var first = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var (year, month) = ArgentinaTime.CurrentPeriod(TimeProvider.System);
+        var first = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         return first.AddDays(-1);
     }
 

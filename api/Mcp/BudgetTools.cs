@@ -10,7 +10,7 @@ namespace api.Mcp;
 
 // Monthly budget (presupuesto) per expense account.
 [McpServerToolType]
-public class BudgetTools(IBudgetService service, IHttpContextAccessor httpContextAccessor)
+public class BudgetTools(IBudgetService service, IHttpContextAccessor httpContextAccessor, TimeProvider clock)
 {
     private Guid CurrentUserId =>
         httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
@@ -92,10 +92,10 @@ public class BudgetTools(IBudgetService service, IHttpContextAccessor httpContex
             ? (object)"Budget deleted."
             : "Not found: budget not found.");
 
-    private static (int, int) Period(int? year, int? month)
+    private (int, int) Period(int? year, int? month)
     {
-        var today = DateTime.UtcNow;
-        return (year ?? today.Year, month ?? today.Month);
+        var (currentYear, currentMonth) = ArgentinaTime.CurrentPeriod(clock);
+        return (year ?? currentYear, month ?? currentMonth);
     }
 }
 

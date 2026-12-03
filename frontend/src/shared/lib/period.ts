@@ -1,3 +1,5 @@
+import { argentinaToday } from "./argentina-date";
+
 // Year/month from the URL. The API rejects anything outside these bounds (Period.Validate),
 // so an edited URL like ?month=13 falls back to the current period instead of loading an
 // error page. Only plain integers count: parseInt would read "12abc" as 12.
@@ -10,12 +12,13 @@ function parseIntInRange(value: string | undefined, min: number, max: number): n
   return n >= min && n <= max ? n : null;
 }
 
+// The fallback is the current period in Argentina, not the server's (UTC) one.
 export function parseYear(value: string | undefined, now: Date = new Date()): number {
-  return parseIntInRange(value, MIN_YEAR, MAX_YEAR) ?? now.getFullYear();
+  return parseIntInRange(value, MIN_YEAR, MAX_YEAR) ?? argentinaToday(now).year;
 }
 
 export function parseMonth(value: string | undefined, now: Date = new Date()): number {
-  return parseIntInRange(value, 1, 12) ?? now.getMonth() + 1;
+  return parseIntInRange(value, 1, 12) ?? argentinaToday(now).month;
 }
 
 export function parsePeriod(

@@ -11,7 +11,7 @@ namespace api.Mcp;
 // Credit card statement (tarjeta): monthly items, installments, recurring charges and
 // the people items are charged to. Everything goes through CardService, which checks ownership.
 [McpServerToolType]
-public class CardTools(ICardService service, IHttpContextAccessor httpContextAccessor)
+public class CardTools(ICardService service, IHttpContextAccessor httpContextAccessor, TimeProvider clock)
 {
     private Guid CurrentUserId =>
         httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
@@ -22,7 +22,7 @@ public class CardTools(ICardService service, IHttpContextAccessor httpContextAcc
         [Description("Year, e.g. 2026. Defaults to the current year.")] int? year = null,
         [Description("Month 1-12. Defaults to the current month.")] int? month = null)
     {
-        var today = DateTime.UtcNow;
+        var today = ArgentinaTime.Today(clock);
         return Run(async () => (object)await service.GetStatementAsync(CurrentUserId, year ?? today.Year, month ?? today.Month));
     }
 
@@ -32,7 +32,7 @@ public class CardTools(ICardService service, IHttpContextAccessor httpContextAcc
         [Description("Year, e.g. 2026. Defaults to the current year.")] int? year = null,
         [Description("Month 1-12. Defaults to the current month.")] int? month = null)
     {
-        var today = DateTime.UtcNow;
+        var today = ArgentinaTime.Today(clock);
         return Run(async () => (object)await service.GetUpcomingAsync(CurrentUserId, year ?? today.Year, month ?? today.Month));
     }
 

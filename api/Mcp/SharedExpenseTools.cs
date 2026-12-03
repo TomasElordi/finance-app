@@ -11,7 +11,7 @@ namespace api.Mcp;
 // Shared expenses (gastos en común) between members of a group, e.g. a couple.
 // Everything goes through SharedGroupService, which checks the caller is a member.
 [McpServerToolType]
-public class SharedExpenseTools(ISharedGroupService service, IHttpContextAccessor httpContextAccessor)
+public class SharedExpenseTools(ISharedGroupService service, IHttpContextAccessor httpContextAccessor, TimeProvider clock)
 {
     private Guid CurrentUserId =>
         httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
@@ -53,7 +53,7 @@ public class SharedExpenseTools(ISharedGroupService service, IHttpContextAccesso
         [Description("Year, e.g. 2026. Defaults to the current year.")] int? year = null,
         [Description("Month 1-12. Defaults to the current month.")] int? month = null)
     {
-        var today = DateTime.UtcNow;
+        var today = ArgentinaTime.Today(clock);
         return Run(async () => (object)await service.GetPeriodAsync(CurrentUserId, groupId, year ?? today.Year, month ?? today.Month));
     }
 
@@ -65,7 +65,7 @@ public class SharedExpenseTools(ISharedGroupService service, IHttpContextAccesso
         [Description("Last month 1-12. Defaults to the current month.")] int? month = null,
         [Description("How many months to return, 1-36. Defaults to 12.")] int months = 12)
     {
-        var today = DateTime.UtcNow;
+        var today = ArgentinaTime.Today(clock);
         return Run(async () => (object)await service.GetTrendAsync(CurrentUserId, groupId, year ?? today.Year, month ?? today.Month, months));
     }
 
@@ -93,7 +93,7 @@ public class SharedExpenseTools(ISharedGroupService service, IHttpContextAccesso
             var splits = BuildSplits(total, splitMode, shares, group.Members.Select(m => m.UserId).ToList());
             var expense = await service.CreateExpenseAsync(CurrentUserId, groupId, new SharedExpenseRequestDto
             {
-                Date = date ?? DateOnly.FromDateTime(DateTime.UtcNow),
+                Date = date ?? ArgentinaTime.Today(clock),
                 Description = description,
                 Total = total,
                 CategoryId = categoryId,
@@ -162,7 +162,7 @@ public class SharedExpenseTools(ISharedGroupService service, IHttpContextAccesso
         [Description("Optional note, e.g. \"Transferencia\"")] string? note = null)
         => Run(async () => (object)await service.CreateSettlementAsync(CurrentUserId, groupId, new SharedSettlementRequestDto
         {
-            Date = date ?? DateOnly.FromDateTime(DateTime.UtcNow),
+            Date = date ?? ArgentinaTime.Today(clock),
             FromUserId = fromUserId,
             ToUserId = toUserId,
             Amount = amount,

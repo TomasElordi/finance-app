@@ -13,7 +13,7 @@ namespace api.Mcp;
 // which is what the user says, not by id. Deleting (holdings, groups, trades, income) is left
 // to the web UI on purpose. Fetching quotes needs the user's IOL password, so it is web-only too.
 [McpServerToolType]
-public class InvestmentTools(IInvestmentService service, IHttpContextAccessor httpContextAccessor)
+public class InvestmentTools(IInvestmentService service, IHttpContextAccessor httpContextAccessor, TimeProvider clock)
 {
     private Guid CurrentUserId =>
         httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
@@ -160,7 +160,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
                 Type = type,
                 Quantity = quantity,
                 PriceArs = priceArs,
-                UsdRate = RateFor(date, usdRate, portfolio.UsdRate),
+                UsdRate = RateFor(date, usdRate, portfolio.UsdRate, ArgentinaTime.Today(clock)),
                 FeeArs = feeArs,
                 Date = date,
             });
@@ -217,11 +217,10 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
         new($"Unknown ticker {ticker}. Existing: {string.Join(", ", Holdings(portfolio).Select(h => h.Ticker))}.");
 
     // Today's trades can use the current rate; an older one needs the rate of its own day.
-    private static decimal RateFor(DateOnly? date, decimal? usdRate, decimal currentRate)
+    private static decimal RateFor(DateOnly? date, decimal? usdRate, decimal currentRate, DateOnly today)
     {
         if (usdRate is { } rate)
             return rate;
-        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3));
         if (date != null && date != today)
             throw new ValidationException("usdRate is required for a trade on a past date.");
         return currentRate;

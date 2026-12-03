@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/src/shared/components/ui/button";
+import { argentinaToday } from "@/src/shared/lib/argentina-date";
 
 interface YearSelectorProps {
   year: number;
@@ -12,7 +13,7 @@ export default function YearSelector({ year }: YearSelectorProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const currentYear = new Date().getFullYear();
+  const currentYear = argentinaToday().year;
 
   function navigate(delta: number) {
     const params = new URLSearchParams(searchParams.toString());

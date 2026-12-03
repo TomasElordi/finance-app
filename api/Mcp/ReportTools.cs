@@ -9,7 +9,7 @@ namespace api.Mcp;
 
 // Read-only financial reports built from the journal entries.
 [McpServerToolType]
-public class ReportTools(IReportService service, IHttpContextAccessor httpContextAccessor)
+public class ReportTools(IReportService service, IHttpContextAccessor httpContextAccessor, TimeProvider clock)
 {
     private Guid CurrentUserId =>
         httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
@@ -33,7 +33,7 @@ public class ReportTools(IReportService service, IHttpContextAccessor httpContex
     public Task<object> GetBalanceSheet(
         [Description("Year, e.g. 2026. Defaults to the current year.")] int? year = null)
     {
-        var y = year ?? DateTime.UtcNow.Year;
+        var y = year ?? ArgentinaTime.Today(clock).Year;
         return Run(async () =>
         {
             ValidatePeriod(y, 1);
@@ -74,9 +74,9 @@ public class ReportTools(IReportService service, IHttpContextAccessor httpContex
         });
     }
 
-    private static (int, int) Period(int? year, int? month)
+    private (int, int) Period(int? year, int? month)
     {
-        var today = DateTime.UtcNow;
-        return (year ?? today.Year, month ?? today.Month);
+        var (currentYear, currentMonth) = ArgentinaTime.CurrentPeriod(clock);
+        return (year ?? currentYear, month ?? currentMonth);
     }
 }

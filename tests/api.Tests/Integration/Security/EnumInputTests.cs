@@ -181,7 +181,7 @@ public class EnumInputTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         using var scope = new McpToolScope(api, user.Id);
-        var tools = new CardTools(scope.Service<ICardService>(), scope.Accessor);
+        var tools = new CardTools(scope.Service<ICardService>(), scope.Accessor, TimeProvider.System);
 
         var result = await tools.CreateCardItem(2026, 3, "Compra", 100m, type: (CardItemType)5);
 
