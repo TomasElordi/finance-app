@@ -320,6 +320,95 @@ public class CardItemTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // A recurring item that already ended (cut from April on, so its last month is March).
+    private async Task<CardItemResponseDto> EndedInMarchAsync(TestUser user)
+    {
+        var item = await user.CreateItem(Item(name: "Gimnasio", amount: 10m, year: 2026, month: 1, isRecurring: true));
+        var cut = await user.Client.DeleteAsync($"/api/card/items/{item.Id}?fromYear=2026&fromMonth=4");
+        Assert.Equal(HttpStatusCode.NoContent, cut.StatusCode);
+        return item;
+    }
+
+    private async Task AssertEndsInMarchAsync(TestUser user, Guid itemId)
+    {
+        await using var db = api.CreateDbContext();
+        var stored = await db.CardItems.FindAsync(itemId);
+        Assert.Equal((2026, 3), (stored!.EndYear, stored.EndMonth));
+        Assert.Equal(1, db.CardItems.Count(i => i.UserId == user.Id));
+        Assert.Single((await user.Statement(2026, 3)).Items);
+        Assert.Empty((await user.Statement(2026, 4)).Items);
+        Assert.Empty((await user.Statement(2026, 8)).Items);
+    }
+
+    // Before the fix, setting the end to "the month before" moved it later (to July) and the
+    // item was charged again from April to July.
+    [Fact]
+    public async Task DeleteItem_FromMonthAfterRecurringEnded_Returns400AndKeepsTheEnd()
+    {
+        var user = await api.CreateUserAsync();
+        var item = await EndedInMarchAsync(user);
+
+        var response = await user.Client.DeleteAsync($"/api/card/items/{item.Id}?fromYear=2026&fromMonth=8");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await AssertEndsInMarchAsync(user, item.Id);
+    }
+
+    [Fact]
+    public async Task UpdateItem_FromMonthAfterRecurringEnded_Returns400AndCreatesNothing()
+    {
+        var user = await api.CreateUserAsync();
+        var item = await EndedInMarchAsync(user);
+
+        var response = await user.Client.PutJson($"/api/card/items/{item.Id}",
+            Item(name: "Gimnasio", amount: 20m, year: 2026, month: 8, isRecurring: true, fromThisMonth: true));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await AssertEndsInMarchAsync(user, item.Id);
+    }
+
+    [Fact]
+    public async Task DeleteItem_FromLastChargedMonthOfEndedRecurring_MovesTheEndEarlier()
+    {
+        var user = await api.CreateUserAsync();
+        var item = await EndedInMarchAsync(user);
+
+        var response = await user.Client.DeleteAsync($"/api/card/items/{item.Id}?fromYear=2026&fromMonth=3");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Single((await user.Statement(2026, 2)).Items);
+        Assert.Empty((await user.Statement(2026, 3)).Items);
+        Assert.Empty((await user.Statement(2026, 4)).Items);
+    }
+
+    [Fact]
+    public async Task UpdateItem_FromLastChargedMonthOfEndedRecurring_KeepsTheOriginalEnd()
+    {
+        var user = await api.CreateUserAsync();
+        var item = await EndedInMarchAsync(user);
+
+        var response = await user.Client.PutJson($"/api/card/items/{item.Id}",
+            Item(name: "Gimnasio", amount: 20m, year: 2026, month: 3, isRecurring: true, fromThisMonth: true));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(10m, Assert.Single((await user.Statement(2026, 2)).Items).Amount);
+        Assert.Equal(20m, Assert.Single((await user.Statement(2026, 3)).Items).Amount);
+        Assert.Empty((await user.Statement(2026, 4)).Items);
+    }
+
+    [Fact]
+    public async Task DeleteItem_FromMonthOfEndedRecurring_IsIsolatedBetweenUsers()
+    {
+        var owner = await api.CreateUserAsync();
+        var other = await api.CreateUserAsync();
+        var item = await EndedInMarchAsync(owner);
+
+        var response = await other.Client.DeleteAsync($"/api/card/items/{item.Id}?fromYear=2026&fromMonth=2");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await AssertEndsInMarchAsync(owner, item.Id);
+    }
+
     // ---------- Update / delete ----------
 
     [Fact]

@@ -147,6 +147,7 @@ public class CardService(AppDbContext db) : ICardService
         // changes from this month on, so earlier statements keep their amounts.
         if (request.FromThisMonth && item.IsRecurring && MonthIndex(item.StartYear, item.StartMonth) < index)
         {
+            EnsureStillCharged(item, index);
             var next = NewItem(userId, request);
             if (next.IsRecurring)
             {
@@ -192,6 +193,7 @@ public class CardService(AppDbContext db) : ICardService
             // Stop charging from this month on; earlier months keep it.
             if (MonthIndex(item.StartYear, item.StartMonth) < index)
             {
+                EnsureStillCharged(item, index);
                 (item.EndYear, item.EndMonth) = FromIndex(index - 1);
                 await db.SaveChangesAsync();
                 return;
@@ -256,6 +258,8 @@ public class CardService(AppDbContext db) : ICardService
         Money.EnsureWithinLimit(request.Amount);
         if (decimal.Round(request.Amount, 2) != request.Amount)
             throw new ValidationException("El monto no puede tener más de 2 decimales.");
+        if (!Enum.IsDefined(request.Type))
+            throw new ValidationException("El tipo tiene que ser Expense, Tax o Credit.");
         if (request.Installments < 1 || request.Installments > MaxInstallments)
             throw new ValidationException($"Las cuotas deben estar entre 1 y {MaxInstallments}.");
         if (request.CurrentInstallment < 1 || request.CurrentInstallment > request.Installments)
@@ -285,6 +289,16 @@ public class CardService(AppDbContext db) : ICardService
     }
 
     private static (int Year, int Month) FromIndex(int index) => (index / 12, index % 12 + 1);
+
+    // Cutting a recurring item "from this month on" sets its end to the month before. If it
+    // had already ended earlier, that would move the end later and charge it again in months
+    // where it no longer appeared, so the month has to be one where it's still charged.
+    // Then month - 1 is always before the current end: the end only ever moves earlier.
+    private static void EnsureStillCharged(CardItem item, int monthIndex)
+    {
+        if (item.EndYear is { } endYear && item.EndMonth is { } endMonth && MonthIndex(endYear, endMonth) < monthIndex)
+            throw new ValidationException("Ese gasto recurrente ya no se cobra en ese mes.");
+    }
 
     private static CardItem NewItem(Guid userId, CardItemRequestDto request)
     {
