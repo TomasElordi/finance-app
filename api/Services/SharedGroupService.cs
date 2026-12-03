@@ -68,27 +68,39 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
     public async Task<SharedGroupDetailDto> JoinGroupAsync(Guid userId, JoinSharedGroupRequestDto request)
     {
         var code = (request.Code ?? "").Trim().ToUpperInvariant();
-        var now = DateTime.UtcNow;
         // An expired code is indistinguishable from one that never existed.
-        var group = await db.SharedGroups
-            .Include(g => g.Members)
-            .FirstOrDefaultAsync(g => g.InviteCode == code && g.InviteCodeExpiresAt > now)
-            ?? throw new NotFoundException("El código de invitación no es válido o venció.");
+        const string invalidCode = "El código de invitación no es válido o venció.";
+        var now = DateTime.UtcNow;
+        var groupId = await db.SharedGroups
+            .Where(g => g.InviteCode == code && g.InviteCodeExpiresAt > now)
+            .Select(g => (Guid?)g.Id)
+            .FirstOrDefaultAsync()
+            ?? throw new NotFoundException(invalidCode);
 
-        if (group.Members.Any(m => m.UserId == userId))
-            return await BuildDetailAsync(userId, group.Id);
-        if (group.Members.Count >= MaxMembers)
-            throw new ValidationException($"Un grupo no puede tener más de {MaxMembers} miembros.");
-
-        db.SharedGroupMembers.Add(new SharedGroupMember
+        return await InGroupLockAsync(groupId, GroupLock.Exclusive, async () =>
         {
-            Id = Guid.NewGuid(),
-            GroupId = group.Id,
-            UserId = userId,
-            JoinedAt = DateTime.UtcNow
-        });
-        await db.SaveChangesAsync();
-        return await BuildDetailAsync(userId, group.Id);
+            // Read again under the lock: the code may have been rotated (a member was removed)
+            // and the member count may have changed since the lookup.
+            var group = await db.SharedGroups
+                .Include(g => g.Members)
+                .FirstOrDefaultAsync(g => g.Id == groupId && g.InviteCode == code && g.InviteCodeExpiresAt > now)
+                ?? throw new NotFoundException(invalidCode);
+
+            if (group.Members.Any(m => m.UserId == userId))
+                return await BuildDetailAsync(userId, group.Id);
+            if (group.Members.Count >= MaxMembers)
+                throw new ValidationException($"Un grupo no puede tener más de {MaxMembers} miembros.");
+
+            db.SharedGroupMembers.Add(new SharedGroupMember
+            {
+                Id = Guid.NewGuid(),
+                GroupId = group.Id,
+                UserId = userId,
+                JoinedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+            return await BuildDetailAsync(userId, group.Id);
+        }, invalidCode);
     }
 
     public async Task<SharedGroupDetailDto> GetGroupAsync(Guid userId, Guid groupId)
@@ -125,60 +137,62 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
 
     // A member can only leave once their balance is settled, so nobody is left owing
     // money to someone who can no longer see the group. The last member leaving deletes it.
-    public async Task LeaveGroupAsync(Guid userId, Guid groupId)
-    {
-        var membership = await EnsureMemberAsync(userId, groupId);
-        var memberCount = await db.SharedGroupMembers.CountAsync(m => m.GroupId == groupId);
-
-        if (memberCount == 1)
+    public Task LeaveGroupAsync(Guid userId, Guid groupId) =>
+        InGroupLockAsync(groupId, GroupLock.Exclusive, async () =>
         {
-            // Cascades to members, categories, expenses, splits and settlements.
-            await db.SharedGroups.Where(g => g.Id == groupId).ExecuteDeleteAsync();
-            return;
-        }
+            var membership = await EnsureMemberAsync(userId, groupId);
+            var memberCount = await db.SharedGroupMembers.CountAsync(m => m.GroupId == groupId);
 
-        var balances = await ComputeBalancesAsync(groupId);
-        if (balances.GetValueOrDefault(userId).Balance != 0m)
-            throw new ValidationException("Saldá tu deuda antes de salir del grupo.");
+            if (memberCount == 1)
+            {
+                // Cascades to members, categories, expenses, splits and settlements.
+                await db.SharedGroups.Where(g => g.Id == groupId).ExecuteDeleteAsync();
+                return;
+            }
 
-        // The group keeps an owner: the oldest remaining member takes over.
-        var group = await db.SharedGroups.FirstAsync(g => g.Id == groupId);
-        if (group.OwnerUserId == userId)
-            group.OwnerUserId = await db.SharedGroupMembers
-                .Where(m => m.GroupId == groupId && m.UserId != userId)
-                .OrderBy(m => m.JoinedAt).ThenBy(m => m.Id)
-                .Select(m => m.UserId)
-                .FirstAsync();
+            var balances = await ComputeBalancesAsync(groupId);
+            if (balances.GetValueOrDefault(userId).Balance != 0m)
+                throw new ValidationException("Saldá tu deuda antes de salir del grupo.");
 
-        db.SharedGroupMembers.Remove(membership);
-        await db.SaveChangesAsync();
-    }
+            // The group keeps an owner: the oldest remaining member takes over.
+            var group = await db.SharedGroups.FirstAsync(g => g.Id == groupId);
+            if (group.OwnerUserId == userId)
+                group.OwnerUserId = await db.SharedGroupMembers
+                    .Where(m => m.GroupId == groupId && m.UserId != userId)
+                    .OrderBy(m => m.JoinedAt).ThenBy(m => m.Id)
+                    .Select(m => m.UserId)
+                    .FirstAsync();
+
+            db.SharedGroupMembers.Remove(membership);
+            await db.SaveChangesAsync();
+        });
 
     // Only the owner removes members, and only members with a zero balance, for the same
     // reason a member can only leave once settled: a former member can't settle anymore.
     // The invite code is rotated so the removed member can't join again with it.
-    public async Task<SharedGroupDetailDto> RemoveMemberAsync(Guid userId, Guid groupId, Guid memberUserId)
-    {
-        await EnsureMemberAsync(userId, groupId);
-        var group = await db.SharedGroups.FirstAsync(g => g.Id == groupId);
-        if (group.OwnerUserId != userId)
-            throw new ForbiddenException("Solo quien administra el grupo puede quitar miembros.");
-        if (memberUserId == userId)
-            throw new ValidationException("No podés quitarte a vos mismo: usá «Salir del grupo».");
+    public Task<SharedGroupDetailDto> RemoveMemberAsync(Guid userId, Guid groupId, Guid memberUserId) =>
+        InGroupLockAsync(groupId, GroupLock.Exclusive, async () =>
+        {
+            await EnsureMemberAsync(userId, groupId);
+            var group = await db.SharedGroups.FirstAsync(g => g.Id == groupId);
+            if (group.OwnerUserId != userId)
+                throw new ForbiddenException("Solo quien administra el grupo puede quitar miembros.");
+            if (memberUserId == userId)
+                throw new ValidationException("No podés quitarte a vos mismo: usá «Salir del grupo».");
 
-        var membership = await db.SharedGroupMembers
-            .FirstOrDefaultAsync(m => m.GroupId == groupId && m.UserId == memberUserId)
-            ?? throw new NotFoundException("Esa persona no es miembro del grupo.");
+            var membership = await db.SharedGroupMembers
+                .FirstOrDefaultAsync(m => m.GroupId == groupId && m.UserId == memberUserId)
+                ?? throw new NotFoundException("Esa persona no es miembro del grupo.");
 
-        var balances = await ComputeBalancesAsync(groupId);
-        if (balances.GetValueOrDefault(memberUserId).Balance != 0m)
-            throw new ValidationException("Solo se puede quitar a alguien con el saldo en cero. Registrá antes los pagos pendientes.");
+            var balances = await ComputeBalancesAsync(groupId);
+            if (balances.GetValueOrDefault(memberUserId).Balance != 0m)
+                throw new ValidationException("Solo se puede quitar a alguien con el saldo en cero. Registrá antes los pagos pendientes.");
 
-        db.SharedGroupMembers.Remove(membership);
-        await RotateInviteCodeAsync(group);
-        await db.SaveChangesAsync();
-        return await BuildDetailAsync(userId, groupId);
-    }
+            db.SharedGroupMembers.Remove(membership);
+            await RotateInviteCodeAsync(group);
+            await db.SaveChangesAsync();
+            return await BuildDetailAsync(userId, groupId);
+        });
 
     // ---------- Expenses ----------
 
@@ -264,56 +278,58 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
             .ToList();
     }
 
-    public async Task<SharedExpenseDto> CreateExpenseAsync(Guid userId, Guid groupId, SharedExpenseRequestDto request)
-    {
-        await EnsureMemberAsync(userId, groupId);
-        var (description, splits) = await ValidateExpenseAsync(groupId, request);
-
-        var expense = new SharedExpense
+    public Task<SharedExpenseDto> CreateExpenseAsync(Guid userId, Guid groupId, SharedExpenseRequestDto request) =>
+        InGroupLockAsync(groupId, GroupLock.Shared, async () =>
         {
-            Id = Guid.NewGuid(),
-            GroupId = groupId,
-            Date = request.Date,
-            Description = description,
-            Total = request.Total,
-            CategoryId = request.CategoryId,
-            PaidByUserId = request.PaidByUserId,
-            CreatedByUserId = userId
-        };
-        foreach (var split in splits)
-            expense.Splits.Add(new SharedExpenseSplit { Id = Guid.NewGuid(), ExpenseId = expense.Id, UserId = split.UserId, Amount = split.Amount });
+            await EnsureMemberAsync(userId, groupId);
+            var (description, splits) = await ValidateExpenseAsync(groupId, request);
 
-        db.SharedExpenses.Add(expense);
-        await db.SaveChangesAsync();
-        return await LoadExpenseDtoAsync(expense.Id);
-    }
+            var expense = new SharedExpense
+            {
+                Id = Guid.NewGuid(),
+                GroupId = groupId,
+                Date = request.Date,
+                Description = description,
+                Total = request.Total,
+                CategoryId = request.CategoryId,
+                PaidByUserId = request.PaidByUserId,
+                CreatedByUserId = userId
+            };
+            foreach (var split in splits)
+                expense.Splits.Add(new SharedExpenseSplit { Id = Guid.NewGuid(), ExpenseId = expense.Id, UserId = split.UserId, Amount = split.Amount });
 
-    public async Task<SharedExpenseDto> UpdateExpenseAsync(Guid userId, Guid groupId, Guid expenseId, SharedExpenseRequestDto request)
-    {
-        await EnsureMemberAsync(userId, groupId);
-        var expense = await db.SharedExpenses
-            .Include(e => e.Splits)
-            .FirstOrDefaultAsync(e => e.Id == expenseId && e.GroupId == groupId)
-            ?? throw new NotFoundException("Gasto no encontrado.");
+            db.SharedExpenses.Add(expense);
+            await db.SaveChangesAsync();
+            return await LoadExpenseDtoAsync(expense.Id);
+        });
 
-        // People who already were on the expense stay valid even if they left the group since.
-        var previousPeople = expense.Splits.Select(sp => sp.UserId).Append(expense.PaidByUserId);
-        var (description, splits) = await ValidateExpenseAsync(groupId, request, previousPeople);
-        await EnsureFormerMembersUnchangedAsync(groupId, expense, request, splits);
+    public Task<SharedExpenseDto> UpdateExpenseAsync(Guid userId, Guid groupId, Guid expenseId, SharedExpenseRequestDto request) =>
+        InGroupLockAsync(groupId, GroupLock.Shared, async () =>
+        {
+            await EnsureMemberAsync(userId, groupId);
+            var expense = await db.SharedExpenses
+                .Include(e => e.Splits)
+                .FirstOrDefaultAsync(e => e.Id == expenseId && e.GroupId == groupId)
+                ?? throw new NotFoundException("Gasto no encontrado.");
 
-        expense.Date = request.Date;
-        expense.Description = description;
-        expense.Total = request.Total;
-        expense.CategoryId = request.CategoryId;
-        expense.PaidByUserId = request.PaidByUserId;
+            // People who already were on the expense stay valid even if they left the group since.
+            var previousPeople = expense.Splits.Select(sp => sp.UserId).Append(expense.PaidByUserId);
+            var (description, splits) = await ValidateExpenseAsync(groupId, request, previousPeople);
+            await EnsureFormerMembersUnchangedAsync(groupId, expense, request, splits);
 
-        db.SharedExpenseSplits.RemoveRange(expense.Splits);
-        foreach (var split in splits)
-            db.SharedExpenseSplits.Add(new SharedExpenseSplit { Id = Guid.NewGuid(), ExpenseId = expense.Id, UserId = split.UserId, Amount = split.Amount });
+            expense.Date = request.Date;
+            expense.Description = description;
+            expense.Total = request.Total;
+            expense.CategoryId = request.CategoryId;
+            expense.PaidByUserId = request.PaidByUserId;
 
-        await db.SaveChangesAsync();
-        return await LoadExpenseDtoAsync(expense.Id);
-    }
+            db.SharedExpenseSplits.RemoveRange(expense.Splits);
+            foreach (var split in splits)
+                db.SharedExpenseSplits.Add(new SharedExpenseSplit { Id = Guid.NewGuid(), ExpenseId = expense.Id, UserId = split.UserId, Amount = split.Amount });
+
+            await db.SaveChangesAsync();
+            return await LoadExpenseDtoAsync(expense.Id);
+        });
 
     // Someone who left the group had a zero balance when leaving and can't settle anymore, so
     // an edit must not change what they paid or owe: that would leave a debt nobody can see.
@@ -339,15 +355,16 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
         }
     }
 
-    public async Task DeleteExpenseAsync(Guid userId, Guid groupId, Guid expenseId)
-    {
-        await EnsureMemberAsync(userId, groupId);
-        var deleted = await db.SharedExpenses
-            .Where(e => e.Id == expenseId && e.GroupId == groupId)
-            .ExecuteDeleteAsync();
-        if (deleted == 0)
-            throw new NotFoundException("Gasto no encontrado.");
-    }
+    public Task DeleteExpenseAsync(Guid userId, Guid groupId, Guid expenseId) =>
+        InGroupLockAsync(groupId, GroupLock.Shared, async () =>
+        {
+            await EnsureMemberAsync(userId, groupId);
+            var deleted = await db.SharedExpenses
+                .Where(e => e.Id == expenseId && e.GroupId == groupId)
+                .ExecuteDeleteAsync();
+            if (deleted == 0)
+                throw new NotFoundException("Gasto no encontrado.");
+        });
 
     // ---------- Categories ----------
 
@@ -379,61 +396,90 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
 
     // ---------- Settlements ----------
 
-    public async Task<SharedSettlementDto> CreateSettlementAsync(Guid userId, Guid groupId, SharedSettlementRequestDto request)
-    {
-        await EnsureMemberAsync(userId, groupId);
-        if (request.Amount <= 0m)
-            throw new ValidationException("El monto debe ser mayor a cero.");
-        Money.EnsureWithinLimit(request.Amount);
-        if (decimal.Round(request.Amount, 2) != request.Amount)
-            throw new ValidationException("El monto no puede tener más de 2 decimales.");
-        if (request.FromUserId == request.ToUserId)
-            throw new ValidationException("Quien paga y quien recibe deben ser personas distintas.");
-
-        var memberIds = await MemberIdsAsync(groupId);
-        if (!memberIds.Contains(request.FromUserId) || !memberIds.Contains(request.ToUserId))
-            throw new ValidationException("Ambas personas deben ser miembros del grupo.");
-
-        var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
-        if (note?.Length > 200)
-            throw new ValidationException("La nota no puede superar los 200 caracteres.");
-
-        var settlement = new SharedSettlement
+    public Task<SharedSettlementDto> CreateSettlementAsync(Guid userId, Guid groupId, SharedSettlementRequestDto request) =>
+        InGroupLockAsync(groupId, GroupLock.Shared, async () =>
         {
-            Id = Guid.NewGuid(),
-            GroupId = groupId,
-            Date = request.Date,
-            FromUserId = request.FromUserId,
-            ToUserId = request.ToUserId,
-            Amount = request.Amount,
-            Note = note
-        };
-        db.SharedSettlements.Add(settlement);
-        await db.SaveChangesAsync();
+            await EnsureMemberAsync(userId, groupId);
+            if (request.Amount <= 0m)
+                throw new ValidationException("El monto debe ser mayor a cero.");
+            Money.EnsureWithinLimit(request.Amount);
+            if (decimal.Round(request.Amount, 2) != request.Amount)
+                throw new ValidationException("El monto no puede tener más de 2 decimales.");
+            if (request.FromUserId == request.ToUserId)
+                throw new ValidationException("Quien paga y quien recibe deben ser personas distintas.");
 
-        var loaded = await db.SharedSettlements
-            .Include(s => s.FromUser)
-            .Include(s => s.ToUser)
-            .FirstAsync(s => s.Id == settlement.Id);
-        return ToDto(loaded);
-    }
+            var memberIds = await MemberIdsAsync(groupId);
+            if (!memberIds.Contains(request.FromUserId) || !memberIds.Contains(request.ToUserId))
+                throw new ValidationException("Ambas personas deben ser miembros del grupo.");
 
-    public async Task DeleteSettlementAsync(Guid userId, Guid groupId, Guid settlementId)
-    {
-        await EnsureMemberAsync(userId, groupId);
-        var deleted = await db.SharedSettlements
-            .Where(s => s.Id == settlementId && s.GroupId == groupId)
-            .ExecuteDeleteAsync();
-        if (deleted == 0)
-            throw new NotFoundException("Pago no encontrado.");
-    }
+            var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+            if (note?.Length > 200)
+                throw new ValidationException("La nota no puede superar los 200 caracteres.");
+
+            var settlement = new SharedSettlement
+            {
+                Id = Guid.NewGuid(),
+                GroupId = groupId,
+                Date = request.Date,
+                FromUserId = request.FromUserId,
+                ToUserId = request.ToUserId,
+                Amount = request.Amount,
+                Note = note
+            };
+            db.SharedSettlements.Add(settlement);
+            await db.SaveChangesAsync();
+
+            var loaded = await db.SharedSettlements
+                .Include(s => s.FromUser)
+                .Include(s => s.ToUser)
+                .FirstAsync(s => s.Id == settlement.Id);
+            return ToDto(loaded);
+        });
+
+    public Task DeleteSettlementAsync(Guid userId, Guid groupId, Guid settlementId) =>
+        InGroupLockAsync(groupId, GroupLock.Shared, async () =>
+        {
+            await EnsureMemberAsync(userId, groupId);
+            var deleted = await db.SharedSettlements
+                .Where(s => s.Id == settlementId && s.GroupId == groupId)
+                .ExecuteDeleteAsync();
+            if (deleted == 0)
+                throw new NotFoundException("Pago no encontrado.");
+        });
 
     // ---------- Helpers ----------
+
+    private enum GroupLock { Shared, Exclusive }
+
+    private const string GroupNotFound = "Grupo no encontrado.";
+
+    // Locks the group's row for the rest of a transaction that runs work. Membership changes
+    // (join, leave, remove) take it exclusively, so they run one at a time: the member count,
+    // the last member leaving and the owner handover can't race. Expenses and payments take it
+    // shared: they don't wait for each other, but a member can't leave or be removed between
+    // the balance check and an expense or payment that changes that balance.
+    // A group deleted meanwhile has no row left, and the caller gets notFound.
+    private async Task<T> InGroupLockAsync<T>(Guid groupId, GroupLock mode, Func<Task<T>> work, string notFound = GroupNotFound)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var locked = mode == GroupLock.Exclusive
+            ? await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM shared_groups WHERE id = {groupId} FOR UPDATE").ToListAsync()
+            : await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM shared_groups WHERE id = {groupId} FOR SHARE").ToListAsync();
+        if (locked.Count == 0)
+            throw new NotFoundException(notFound);
+
+        var result = await work();
+        await tx.CommitAsync();
+        return result;
+    }
+
+    private Task InGroupLockAsync(Guid groupId, GroupLock mode, Func<Task> work) =>
+        InGroupLockAsync(groupId, mode, async () => { await work(); return true; });
 
     // Non-members get NotFound rather than Forbidden so group ids can't be probed.
     private async Task<SharedGroupMember> EnsureMemberAsync(Guid userId, Guid groupId) =>
         await db.SharedGroupMembers.FirstOrDefaultAsync(m => m.GroupId == groupId && m.UserId == userId)
-        ?? throw new NotFoundException("Grupo no encontrado.");
+        ?? throw new NotFoundException(GroupNotFound);
 
     private async Task<HashSet<Guid>> MemberIdsAsync(Guid groupId) =>
         (await db.SharedGroupMembers.Where(m => m.GroupId == groupId).Select(m => m.UserId).ToListAsync()).ToHashSet();
