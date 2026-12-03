@@ -8,7 +8,9 @@ dotnet test tests/api.Tests --filter "FullyQualifiedName!~Integration" # solo un
 cd frontend && npm run test                                   # Vitest
 ```
 
-Los tests de integración levantan un Postgres en Docker (imagen `postgres:16`) una sola vez por corrida. Las migraciones se aplican solas. Nunca usan tu `.env`.
+Los tests de integración levantan un Postgres en Docker (imagen `postgres:17`, la versión de Supabase) una sola vez por corrida. Nunca usan tu `.env`.
+
+`ApiFactory` prepara la base igual que producción: aplica las migraciones con el usuario dueño, activa RLS en todas las tablas (como el trigger `ensure_rls` de Supabase) y corre `api/Database/app-role.sql`. La API de los tests se conecta como `finance_app`, así que si falta un permiso falla un test y no producción. `api.CreateDbContext()` usa el dueño, para preparar y revisar datos.
 
 ## Qué tipo de test escribir
 

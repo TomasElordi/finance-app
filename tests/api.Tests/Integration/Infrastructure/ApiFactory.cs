@@ -25,18 +25,32 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     // Tokens for MCP clients are issued for the MCP resource: {OAuth:Issuer}/mcp.
     public const string McpAudience = Issuer + "/mcp";
 
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:16")
+    // The API connects with the same least-privilege role as in production.
+    public const string AppRole = "finance_app";
+    private const string AppRolePassword = "finance-app-tests";
+
+    // Same major version as Supabase.
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17")
         .WithDatabase("finance_tests")
         .WithUsername("tests")
         .WithPassword("tests")
         .Build();
 
+    // Owner of the tables (like postgres in Supabase): for arranging and checking data.
     public string ConnectionString => _db.GetConnectionString();
+
+    // The role the API uses.
+    public string AppConnectionString => new Npgsql.NpgsqlConnectionStringBuilder(ConnectionString)
+    {
+        Username = AppRole,
+        Password = AppRolePassword
+    }.ConnectionString;
 
     public async Task InitializeAsync()
     {
         await _db.StartAsync();
-        var cs = new Npgsql.NpgsqlConnectionStringBuilder(_db.GetConnectionString());
+        await PrepareDatabaseAsync();
+        var cs = new Npgsql.NpgsqlConnectionStringBuilder(AppConnectionString);
         // Program.cs reads the database settings straight from environment variables.
         Environment.SetEnvironmentVariable("POSTGRES_HOST", cs.Host);
         Environment.SetEnvironmentVariable("POSTGRES_PORT", cs.Port.ToString());
@@ -53,8 +67,41 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // External price sources point nowhere unless a test sets up a stand-in.
         Environment.SetEnvironmentVariable("IOL_API_URL", "http://127.0.0.1:9");
         Environment.SetEnvironmentVariable("DOLAR_API_URL", "http://127.0.0.1:9");
-        // Building the server runs the migrations (Program.cs).
         _ = Server;
+    }
+
+    // What production does, in the same order: the deploy applies the migrations as the
+    // owner, Supabase turns on RLS for every table (ensure_rls event trigger) and
+    // api/Database/app-role.sql sets up the app's role. Every test then runs as that role,
+    // so a missing grant fails here and not in production.
+    private async Task PrepareDatabaseAsync()
+    {
+        await using (var db = CreateDbContext())
+            await db.Database.MigrateAsync();
+
+        await using var connection = new Npgsql.NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await ExecuteAsync(connection, EnableRlsOnAllTablesSql);
+        await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Database", "app-role.sql")));
+        await ExecuteAsync(connection, $"ALTER ROLE {AppRole} PASSWORD '{AppRolePassword}'");
+    }
+
+    public const string EnableRlsOnAllTablesSql = """
+        DO $$
+        DECLARE t regclass;
+        BEGIN
+            FOR t IN SELECT c.oid FROM pg_class c
+                     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+            LOOP
+                EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', t);
+            END LOOP;
+        END $$;
+        """;
+
+    private static async Task ExecuteAsync(Npgsql.NpgsqlConnection connection, string sql)
+    {
+        await using var command = new Npgsql.NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync();
     }
 
     public new async Task DisposeAsync()
