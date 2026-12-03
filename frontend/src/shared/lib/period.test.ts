@@ -13,6 +13,13 @@ describe("parsePeriod", () => {
     expect(parsePeriod({}, now)).toEqual({ year: 2026, month: 6 });
   });
 
+  it("takes the current period in Argentina, not in UTC", () => {
+    // 21:00 in Argentina on December 31st: UTC is already in January 2027.
+    expect(parsePeriod({}, new Date("2027-01-01T00:00:00Z"))).toEqual({ year: 2026, month: 12 });
+    expect(parsePeriod({}, new Date("2026-11-30T23:59:00-03:00"))).toEqual({ year: 2026, month: 11 });
+    expect(parsePeriod({}, new Date("2026-12-01T00:00:00-03:00"))).toEqual({ year: 2026, month: 12 });
+  });
+
   it("accepts the bounds the API accepts", () => {
     expect(parsePeriod({ year: String(MIN_YEAR), month: "1" }, now)).toEqual({ year: MIN_YEAR, month: 1 });
     expect(parsePeriod({ year: String(MAX_YEAR), month: "12" }, now)).toEqual({ year: MAX_YEAR, month: 12 });

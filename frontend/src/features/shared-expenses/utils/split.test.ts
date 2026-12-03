@@ -140,7 +140,7 @@ describe("todayIso / defaultDateFor", () => {
     vi.useRealTimers();
   });
 
-  it("returns today's local date", () => {
+  it("returns today's date in Argentina", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 10, 15, 12, 0, 0));
     expect(todayIso()).toBe("2026-11-15");
@@ -157,6 +157,14 @@ describe("todayIso / defaultDateFor", () => {
     vi.setSystemTime(new Date(2026, 10, 15, 12, 0, 0));
     expect(defaultDateFor(2026, 10)).toBe("2026-10-01");
     expect(defaultDateFor(2025, 11)).toBe("2025-11-01");
+  });
+
+  it("uses Argentina's day when UTC is already in the next month", () => {
+    // 21:30 in Argentina on November 30th = December 1st in UTC.
+    const now = new Date("2026-12-01T00:30:00Z");
+    expect(todayIso(now)).toBe("2026-11-30");
+    expect(defaultDateFor(2026, 11, now)).toBe("2026-11-30");
+    expect(defaultDateFor(2026, 12, now)).toBe("2026-12-01");
   });
 });
 

@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/src/shared/components/ui/button";
+import { argentinaToday } from "@/src/shared/lib/argentina-date";
 
 const MONTH_NAMES = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -19,8 +20,8 @@ export default function PeriodSelector({ year, month, allowFuture = false }: Per
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const now = new Date();
-  const isCurrentPeriod = year === now.getFullYear() && month === now.getMonth() + 1;
+  const today = argentinaToday();
+  const isCurrentPeriod = year === today.year && month === today.month;
 
   function navigate(delta: number) {
     const date = new Date(year, month - 1 + delta, 1);
