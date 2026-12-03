@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { parsePeriod } from "@/src/shared/lib/period";
 import CardExpensesSection from "@/src/features/card-expenses/components/card-expenses-section";
 import CardExpensesSkeleton from "@/src/features/card-expenses/components/card-expenses-skeleton";
 
@@ -20,9 +21,7 @@ async function CardExpensesSectionWrapper({
   searchParams: Promise<{ year?: string; month?: string }>;
 }) {
   const params = await searchParams;
-  const now = new Date();
-  const year = params.year ? parseInt(params.year) : now.getFullYear();
-  const month = params.month ? parseInt(params.month) : now.getMonth() + 1;
+  const { year, month } = parsePeriod(params);
 
   return <CardExpensesSection year={year} month={month} />;
 }
