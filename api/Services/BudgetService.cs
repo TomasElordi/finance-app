@@ -31,6 +31,17 @@ public class BudgetService(AppDbContext db) : IBudgetService
 
     public async Task<List<BudgetResponseDto>> UpsertBudgetsAsync(Guid userId, List<UpsertBudgetRequestDto> items)
     {
+        ValidateItems(items);
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await LockBudgetsAsync(userId);
+        var results = await SaveItemsAsync(userId, items);
+        await tx.CommitAsync();
+        return results;
+    }
+
+    private static void ValidateItems(List<UpsertBudgetRequestDto> items)
+    {
         if (items.Count == 0)
             throw new ValidationException("At least one budget item is required.");
         if (items.Count > MaxBudgetItems)
@@ -44,31 +55,45 @@ public class BudgetService(AppDbContext db) : IBudgetService
         }
         if (items.GroupBy(i => (i.AccountId, i.Year, i.Month)).Any(g => g.Count() > 1))
             throw new ValidationException("Each account can appear only once per period.");
+    }
 
+    // Budget writes of one user run one at a time, until the transaction ends. Without it, two
+    // requests inserting the same (account, month) both see no row and the second one hits the
+    // unique index. Call it right after beginning the transaction.
+    private const string BudgetLockPrefix = "budget:";
+
+    private async Task LockBudgetsAsync(Guid userId) =>
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({BudgetLockPrefix + userId}, 0))");
+
+    // Inserts or updates every item with one SaveChanges, so a request is saved whole or not at
+    // all. Runs inside the caller's transaction and budget lock.
+    private async Task<List<BudgetResponseDto>> SaveItemsAsync(Guid userId, List<UpsertBudgetRequestDto> items)
+    {
         var accountIds = items.Select(i => i.AccountId).Distinct().ToList();
 
-        var validAccounts = await db.Accounts
+        var accountNames = await db.Accounts
             .Where(a => a.UserId == userId && accountIds.Contains(a.Id) && a.Nature == NatureType.Expense)
-            .Select(a => a.Id)
-            .ToListAsync();
+            .ToDictionaryAsync(a => a.Id, a => a.Name);
 
-        if (validAccounts.Count != accountIds.Count)
+        if (accountNames.Count != accountIds.Count)
             throw new ValidationException("One or more accounts are invalid or not of Expense type.");
 
-        var results = new List<BudgetResponseDto>();
+        var periods = items.Select(i => i.Year * 100 + i.Month).Distinct().ToList();
+        var existing = await db.Budgets
+            .Where(b => b.UserId == userId && accountIds.Contains(b.AccountId) && periods.Contains(b.Year * 100 + b.Month))
+            .ToDictionaryAsync(b => (b.AccountId, b.Year, b.Month));
 
+        var saved = new List<Budget>(items.Count);
         foreach (var item in items)
         {
-            var existing = await db.Budgets
-                .FirstOrDefaultAsync(b => b.UserId == userId && b.AccountId == item.AccountId && b.Year == item.Year && b.Month == item.Month);
-
-            if (existing != null)
+            if (existing.TryGetValue((item.AccountId, item.Year, item.Month), out var budget))
             {
-                existing.Amount = item.Amount;
+                budget.Amount = item.Amount;
             }
             else
             {
-                existing = new Budget
+                budget = new Budget
                 {
                     Id = Guid.NewGuid(),
                     UserId = userId,
@@ -77,28 +102,21 @@ public class BudgetService(AppDbContext db) : IBudgetService
                     Month = item.Month,
                     Amount = item.Amount
                 };
-                db.Budgets.Add(existing);
+                db.Budgets.Add(budget);
             }
-
-            await db.SaveChangesAsync();
-
-            var accountName = await db.Accounts
-                .Where(a => a.Id == item.AccountId)
-                .Select(a => a.Name)
-                .FirstAsync();
-
-            results.Add(new BudgetResponseDto
-            {
-                Id = existing.Id,
-                AccountId = existing.AccountId,
-                AccountName = accountName,
-                Year = existing.Year,
-                Month = existing.Month,
-                Amount = existing.Amount
-            });
+            saved.Add(budget);
         }
+        await db.SaveChangesAsync();
 
-        return results;
+        return saved.Select(b => new BudgetResponseDto
+        {
+            Id = b.Id,
+            AccountId = b.AccountId,
+            AccountName = accountNames[b.AccountId],
+            Year = b.Year,
+            Month = b.Month,
+            Amount = b.Amount
+        }).ToList();
     }
 
     public async Task<bool> DeleteBudgetAsync(Guid userId, Guid budgetId)
@@ -198,6 +216,10 @@ public class BudgetService(AppDbContext db) : IBudgetService
         Period.Validate(year, month);
         var previous = new DateTime(year, month, 1).AddMonths(-1);
 
+        // Checked under the budget lock: two replications at once can't both find the month empty.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await LockBudgetsAsync(userId);
+
         var previousBudgets = await db.Budgets
             .Where(b => b.UserId == userId && b.Year == previous.Year && b.Month == previous.Month)
             .ToListAsync();
@@ -215,6 +237,9 @@ public class BudgetService(AppDbContext db) : IBudgetService
             .Select(b => new UpsertBudgetRequestDto { AccountId = b.AccountId, Year = year, Month = month, Amount = b.Amount })
             .ToList();
 
-        return await UpsertBudgetsAsync(userId, items);
+        ValidateItems(items);
+        var results = await SaveItemsAsync(userId, items);
+        await tx.CommitAsync();
+        return results;
     }
 }
