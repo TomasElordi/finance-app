@@ -49,8 +49,9 @@ jobs:
       - name: Build migrations bundle
         run: |
           dotnet tool restore
-          dotnet ef migrations bundle --runtime linux-x64 --self-contained \
-            --configuration Release --output ../efbundle --force
+          # Framework-dependent: it runs right here, on a runner that already has .NET.
+          # (--runtime would need a restore for that RID first.)
+          dotnet ef migrations bundle --configuration Release --output ../efbundle --force
 
       # Owner role (postgres), only used here. Session pooler (5432): migrations need a real
       # session. Npgsql reads the password from PGPASSWORD, so it never goes in the string.
