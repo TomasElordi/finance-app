@@ -100,17 +100,15 @@ public class AuthService(AppDbContext db, IJwtService jwtService) : IAuthService
 
     public async Task<User?> ValidateCredentialsAsync(string email, string password)
     {
-        await EnsureNotLockedAsync(email);
+        await RecordAttemptAsync(email);
         var user = await FindByEmailAsync(email);
         // Unknown emails still pay for a hash check, so the response time doesn't tell
         // them apart from a wrong password.
         var verified = new PasswordHasher<string>()
             .VerifyHashedPassword(null!, user?.Password ?? DummyHash.Value, password) != PasswordVerificationResult.Failed;
+        // A failure is already recorded: the attempt stays in the table.
         if (user is null || !verified)
-        {
-            await RecordFailureAsync(email);
             return null;
-        }
         await ClearFailuresAsync(email);
         return user;
     }
@@ -121,29 +119,37 @@ public class AuthService(AppDbContext db, IJwtService jwtService) : IAuthService
     // ---------- Login throttling ----------
     // After MaxFailures failed logins for an email within FailureWindow, further attempts
     // are rejected (even with the right password) until the oldest failure ages out.
+    // login_failures holds the failures plus the attempts still being checked.
 
     private const int MaxFailures = 5;
     private static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(15);
 
     private static string ThrottleKey(string email) => email.Trim().ToLowerInvariant();
 
-    private async Task EnsureNotLockedAsync(string email)
-    {
-        var key = ThrottleKey(email);
-        var since = DateTime.UtcNow - FailureWindow;
-        var failures = await db.LoginFailures.CountAsync(f => f.Email == key && f.CreatedAt > since);
-        if (failures >= MaxFailures)
-            throw new TooManyAttemptsException("Demasiados intentos fallidos. Probá de nuevo en 15 minutos.");
-    }
-
-    private async Task RecordFailureAsync(string email)
+    // Records the attempt before the password is checked, and counts only after that insert
+    // is committed. Attempts sent in parallel therefore see each other: whichever is sixth to
+    // be recorded within the window finds at least six rows and is refused, even if no other
+    // attempt has finished yet. (Checking first and recording at the end let every parallel
+    // guess through.) A refused attempt removes its row, so hammering a locked email doesn't
+    // push the end of the lockout further away. A lock per email would also work, but every
+    // waiting request would hold a database connection meanwhile.
+    private async Task RecordAttemptAsync(string email)
     {
         var key = ThrottleKey(email);
         var since = DateTime.UtcNow - FailureWindow;
         // Expired rows of every email go too, so guesses at made-up emails don't pile up.
         await db.LoginFailures.Where(f => f.CreatedAt <= since).ExecuteDeleteAsync();
-        db.LoginFailures.Add(new LoginFailure { Id = Guid.NewGuid(), Email = key, CreatedAt = DateTime.UtcNow });
+
+        var attempt = new LoginFailure { Id = Guid.NewGuid(), Email = key, CreatedAt = DateTime.UtcNow };
+        db.LoginFailures.Add(attempt);
         await db.SaveChangesAsync();
+
+        var attempts = await db.LoginFailures.CountAsync(f => f.Email == key && f.CreatedAt > since);
+        if (attempts > MaxFailures)
+        {
+            await db.LoginFailures.Where(f => f.Id == attempt.Id).ExecuteDeleteAsync();
+            throw new TooManyAttemptsException("Demasiados intentos fallidos. Probá de nuevo en 15 minutos.");
+        }
     }
 
     private Task ClearFailuresAsync(string email)
