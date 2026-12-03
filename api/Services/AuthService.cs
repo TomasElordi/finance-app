@@ -59,8 +59,18 @@ public class AuthService(AppDbContext db, IJwtService jwtService) : IAuthService
         if (stored == null || stored.ExpirationDate < DateTime.UtcNow)
             throw new ValidationException("Invalid or expired refresh token.");
 
+        // The delete and the new token are saved together. If another request already used
+        // this token, the delete finds no row and EF throws: that request won, this one gets
+        // the same answer as for any used token.
         db.RefreshToken.Remove(stored);
-        return await IssueTokensAsync(stored.User);
+        try
+        {
+            return await IssueTokensAsync(stored.User);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ValidationException("Invalid or expired refresh token.");
+        }
     }
 
     // Refresh tokens are stored only as a SHA-256 hash (like the OAuth ones), so a leak
