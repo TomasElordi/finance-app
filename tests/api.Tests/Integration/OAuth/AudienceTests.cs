@@ -3,7 +3,6 @@ using System.Net;
 using System.Text.Json;
 using api.Tests.Integration.Auth;
 using api.Tests.Integration.Infrastructure;
-using Microsoft.AspNetCore.Hosting;
 
 namespace api.Tests.Integration.OAuth;
 
@@ -12,8 +11,6 @@ namespace api.Tests.Integration.OAuth;
 [Collection(ApiCollection.Name)]
 public class AudienceTests(ApiFactory api)
 {
-    private const string LegacySetting = "Jwt:AcceptLegacyMcpAudience";
-
     private static string Audience(string token) => new JwtSecurityTokenHandler().ReadJwtToken(token).Audiences.Single();
 
     // ---------- Audiences ----------
@@ -104,40 +101,16 @@ public class AudienceTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.GetWithToken("/api/account", token)).StatusCode);
     }
 
-    // ---------- Transition: MCP tokens issued with the web audience ----------
-
     [Fact]
-    public async Task LegacyMcpToken_WhileAccepted_WorksOnMcpOnly()
+    public async Task McpTokenWithWebAudience_IsRejectedEverywhere()
     {
+        // MCP tokens issued before the audiences were split carried the web audience and client_id.
+        // They're no longer accepted on /mcp, and were never accepted on the REST API.
         var user = await api.CreateUserAsync();
         var legacy = TestJwt.Create(user.Id, audience: ApiFactory.Audience, clientId: "some-client");
-
-        Assert.Equal(HttpStatusCode.OK, await api.McpStatusWithToken(legacy));
-        Assert.Equal(HttpStatusCode.Unauthorized, (await api.GetWithToken("/api/account", legacy)).StatusCode);
-    }
-
-    [Fact]
-    public async Task LegacyMcpToken_OnceDisabled_IsRejectedButNewTokensWork()
-    {
-        using var strict = api.WithWebHostBuilder(b => b.UseSetting(LegacySetting, "false"));
-        var user = await api.CreateUserAsync();
-        var legacy = TestJwt.Create(user.Id, audience: ApiFactory.Audience, clientId: "some-client");
-        var current = TestJwt.Create(user.Id, audience: ApiFactory.McpAudience, clientId: "some-client");
-
-        Assert.Equal(HttpStatusCode.Unauthorized, (await strict.CreateClient().SendAsync(OAuthFlow.McpInitialize(legacy))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await strict.CreateClient().SendAsync(OAuthFlow.McpInitialize(current))).StatusCode);
-    }
-
-    [Fact]
-    public async Task LegacyMcpToken_Revoked_IsRejected()
-    {
-        var user = await api.CreateUserAsync();
-        var legacy = TestJwt.Create(user.Id, audience: ApiFactory.Audience, clientId: "some-client",
-            issuedAt: DateTime.UtcNow.AddMinutes(-10), expires: DateTime.UtcNow.AddHours(1));
-
-        await user.Client.PostAsync("/api/auth/mcp/revoke", null);
 
         Assert.Equal(HttpStatusCode.Unauthorized, await api.McpStatusWithToken(legacy));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.GetWithToken("/api/account", legacy)).StatusCode);
     }
 
     // ---------- resource parameter (RFC 8707) ----------

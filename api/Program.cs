@@ -90,8 +90,8 @@ TokenValidationParameters ValidationParameters(IEnumerable<string> audiences) =>
 
 // Access tokens are stateless JWTs: check the ones revoked before expiring (logout,
 // disconnected MCP clients). Tokens without a jti can't be revoked, so they aren't accepted.
-// MCP tokens carry client_id and web tokens don't, which also keeps the legacy MCP tokens
-// (issued with the web audience) out of the REST API.
+// MCP tokens carry client_id and web tokens don't: a token whose client_id doesn't match its
+// scheme is rejected even if its audience does.
 async Task ValidateToken(TokenValidatedContext context, bool mcp)
 {
     var token = AccessTokenInfo.From(context.SecurityToken);
@@ -127,7 +127,7 @@ builder.Services.AddAuthentication(SelectByPath)
     })
     .AddJwtBearer(TokenAudiences.McpScheme, options =>
     {
-        options.TokenValidationParameters = ValidationParameters(TokenAudiences.ValidMcpAudiences(builder.Configuration));
+        options.TokenValidationParameters = ValidationParameters([TokenAudiences.Mcp(builder.Configuration)]);
         options.Events = new JwtBearerEvents
         {
             OnTokenValidated = context => ValidateToken(context, mcp: true),
