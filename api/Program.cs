@@ -13,6 +13,14 @@ using System.Text.Json.Serialization;
 using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// In AWS the secrets (POSTGRES_PASSWORD, Jwt/Key) live in SSM Parameter Store as SecureString
+// under SSM_PARAMETER_PATH and are read once here, at cold start, so they never appear in the
+// function's configuration. "/finance-app/Jwt/Key" becomes "Jwt:Key". Locally and in tests the
+// variable isn't set and everything comes from environment variables, as before.
+var ssmParameterPath = Environment.GetEnvironmentVariable("SSM_PARAMETER_PATH");
+if (!string.IsNullOrEmpty(ssmParameterPath))
+    builder.Configuration.AddSystemsManager(ssmParameterPath, optional: false);
 builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi);
 
 // Add services to the container.
@@ -58,7 +66,7 @@ var dbHost = Environment.GetEnvironmentVariable("POSTGRES_HOST");
 var dbPort = Environment.GetEnvironmentVariable("POSTGRES_PORT") ?? "5432";
 var dbName = Environment.GetEnvironmentVariable("POSTGRES_DB");
 var dbUser = Environment.GetEnvironmentVariable("POSTGRES_USER");
-var dbPassword = Environment.GetEnvironmentVariable("POSTGRES_PASSWORD");
+var dbPassword = builder.Configuration["POSTGRES_PASSWORD"];
 
 // The database certificate is verified (chain to Supabase's root CA + hostname), so a
 // man in the middle can't pose as the database. A local database with a self-signed
