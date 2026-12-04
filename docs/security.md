@@ -5,7 +5,9 @@ El repo es público. Todo lo que se commitea queda en el historial para siempre.
 ## Secretos
 
 - Nunca commitees `.env`, `appsettings.Development.json`, claves, connection strings ni tokens. Si alguno se filtra, **rotalo**: borrarlo del archivo no alcanza.
-- En producción, los secretos llegan como secrets de GitHub → parámetros `NoEcho` de SAM → variables de entorno del Lambda. `appsettings.json` solo tiene placeholders vacíos.
+- En producción, los secretos de la app (`POSTGRES_APP_PASSWORD`, `JWT_KEY`) son secrets de GitHub. El deploy los escribe en SSM Parameter Store como `SecureString` (`/finance-app/...`) y la Lambda los lee al arrancar (`SSM_PARAMETER_PATH`). **Nunca** van en variables de entorno ni en parámetros de la plantilla. `appsettings.json` solo tiene placeholders vacíos.
+- Para rotar un secreto: actualizarlo en GitHub y correr a mano el workflow **Deploy API** (`workflow_dispatch`). Cada deploy reinicia todas las instancias de la Lambda.
+- CI/CD: el deploy entra a AWS con OIDC (sin claves de larga duración), con un rol que solo confía en `main` (`infra/github-deploy-roles.yaml`). Las actions van fijadas por SHA (Dependabot las actualiza) y cada workflow declara sus `permissions`.
 - Los tests usan su propia DB (Docker) y su propia clave JWT. Ningún test puede depender del `.env` local.
 
 ## Base de datos
