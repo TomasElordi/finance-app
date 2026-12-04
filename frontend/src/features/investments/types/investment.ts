@@ -6,6 +6,10 @@ export interface InvestmentHolding {
   ticker: string;
   marketSymbol: string | null;
   autoPrice: boolean;
+  // Archived holdings (only possible with quantity 0) keep their history but don't count
+  // toward the target percents (targetAmountUsd is 0) and take no trades.
+  archived: boolean;
+  archivedAt: string | null;
   targetPercent: number;
   targetAmountUsd: number;
   quantity: number;

@@ -6,7 +6,7 @@ namespace api.Tests;
 // The buy-only rebalance behind "Simular aporte" and the simulate_contribution MCP tool.
 public class PlanContributionTests
 {
-    private record H(string Ticker, decimal TargetPercent, decimal PriceUsd, decimal ValueUsd = 0, bool Fractional = false);
+    private record H(string Ticker, decimal TargetPercent, decimal PriceUsd, decimal ValueUsd = 0, bool Fractional = false, bool Archived = false);
 
     private const decimal Rate = 1000;
 
@@ -29,6 +29,8 @@ public class PlanContributionTests
                     Ticker = h.Ticker,
                     MarketSymbol = null,
                     AutoPrice = true,
+                    Archived = h.Archived,
+                    ArchivedAt = h.Archived ? DateTime.UtcNow : null,
                     TargetPercent = h.TargetPercent,
                     TargetAmountUsd = 0,
                     Quantity = h.PriceUsd > 0 ? h.ValueUsd / h.PriceUsd : 0,
@@ -197,5 +199,16 @@ public class PlanContributionTests
         // B gets the 100 -> both at 100 of 200.
         Assert.Equal(50, Line(plan, "B")!.PercentAfter);
         Assert.True(plan.InvestedUsd + plan.LeftoverUsd == 100);
+    }
+
+    [Fact]
+    public void ArchivedHoldings_AreLeftOut_AndDontDiluteTheOthersShare()
+    {
+        // B is archived: A gets everything, as if B's 50% weren't there.
+        var plan = InvestmentService.PlanContribution(
+            Portfolio(new H("A", 50, 10), new H("B", 50, 10, Archived: true)), 100, "USD");
+        Assert.Null(Line(plan, "B"));
+        Assert.Equal(10, Line(plan, "A")!.Units);
+        Assert.Equal(100, plan.InvestedUsd);
     }
 }

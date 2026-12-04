@@ -96,6 +96,8 @@ public class PriceChangeTests
         Ticker = "X",
         MarketSymbol = null,
         AutoPrice = true,
+        Archived = false,
+        ArchivedAt = null,
         TargetPercent = 0,
         TargetAmountUsd = 0,
         Quantity = quantity,

@@ -21,7 +21,7 @@ export default function ContributionSheet({ portfolio }: { portfolio: Investment
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState<DisplayCurrency>("USD");
   const rate = portfolio.usdRate;
-  const hasHoldings = portfolio.groups.some((g) => g.holdings.length > 0);
+  const hasHoldings = portfolio.groups.some((g) => g.holdings.some((h) => !h.archived));
 
   const [plan, setPlan] = useState<ContributionPlan | null>(null);
   const [error, setError] = useState<string | null>(null);

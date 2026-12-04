@@ -38,7 +38,7 @@ public class InvestmentQuoteService(
             throw new ValidationException("Ingresá tu usuario y contraseña de IOL.");
 
         var holdings = await db.InvestmentHoldings.AsNoTracking()
-            .Where(h => h.UserId == userId && h.AutoPrice)
+            .Where(h => h.UserId == userId && h.AutoPrice && h.ArchivedAt == null)
             .Select(h => new { h.Id, h.Ticker, Symbol = h.MarketSymbol ?? h.Ticker })
             .ToListAsync();
         if (holdings.Count == 0)

@@ -24,7 +24,9 @@ interface PricesSheetProps {
 
 // The day-to-day update: today's dollar and every price in ARS, in one go.
 export default function PricesSheet({ portfolio }: PricesSheetProps) {
-  const holdings = portfolio.groups.flatMap((g) => g.holdings.map((h) => ({ ...h, color: g.color })));
+  const holdings = portfolio.groups.flatMap((g) =>
+    g.holdings.filter((h) => !h.archived).map((h) => ({ ...h, color: g.color })),
+  );
   const [open, setOpen] = useState(false);
   const [rate, setRate] = useState("");
   const [prices, setPrices] = useState<Record<string, string>>({});

@@ -62,6 +62,9 @@ public class InvestmentHoldingDto
     public required string Ticker { get; set; }
     public required string? MarketSymbol { get; set; }
     public required bool AutoPrice { get; set; }
+    // Archived holdings don't count toward the target percents (TargetAmountUsd is 0).
+    public required bool Archived { get; set; }
+    public required DateTime? ArchivedAt { get; set; }
     public required decimal TargetPercent { get; set; }
     public required decimal TargetAmountUsd { get; set; }
     public required decimal Quantity { get; set; }

@@ -54,6 +54,11 @@ public class InvestmentHolding
     public required decimal TargetPercent { get; set; }
     public required decimal PriceArs { get; set; }
     public required DateTime PriceUpdatedAt { get; set; }
+    // Set when the user archived it (only possible with no units left). An archived holding
+    // keeps its history (trades, income, realized gains count in the totals) but is left out
+    // of the target percents, the contribution plan and quote fetching, and takes no trades
+    // until it's unarchived. Null means active.
+    public DateTime? ArchivedAt { get; set; }
     // The price before the last update, to show how much it moved (InvestmentService.SetPrice).
     // It's the last price of an earlier day, so updating twice the same day doesn't reset the
     // comparison to zero. The rate is the dollar at that moment, to compare in USD too.
