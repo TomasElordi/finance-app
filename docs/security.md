@@ -27,7 +27,6 @@ El repo es público. Todo lo que se commitea queda en el historial para siempre.
   - Los clientes se pueden revocar desde la app.
   - Los access tokens de OAuth tienen como audiencia el recurso MCP (`{OAuth:Issuer}/mcp`) y llevan `client_id`; los de la web, `Jwt:Audience` y sin `client_id`. `/mcp` solo acepta los primeros y la API REST solo los segundos (`TokenAudiences`, dos esquemas en `Program.cs`).
   - El parámetro `resource` (RFC 8707), si viene, tiene que ser el endpoint MCP; si no, `invalid_target`.
-  - Transición: mientras `Jwt:AcceptLegacyMcpAudience` esté en `true` (default), `/mcp` también acepta tokens MCP viejos con la audiencia web (duran 24 h). Sacarlo una vez pasado ese plazo desde el deploy.
 - Grupos compartidos: el código de invitación vence a los 7 días y se puede regenerar (el anterior deja de servir). Solo quien administra el grupo puede quitar miembros, y solo con saldo en cero; al quitar a alguien se regenera el código. `join` tiene rate limiting.
 
 ## Entrada del usuario

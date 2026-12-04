@@ -25,15 +25,4 @@ public static class TokenAudiences
             ? $"{Web(configuration)}-mcp"
             : issuer.TrimEnd('/') + McpPath;
     }
-
-    // Transition: MCP tokens issued before the audiences were split carry the web audience.
-    // While this is on, /mcp still accepts them if they carry client_id (they last 24 h,
-    // then clients refresh and get the new audience). REST rejects them either way.
-    public static bool AcceptLegacyMcpAudience(IConfiguration configuration) =>
-        configuration.GetValue("Jwt:AcceptLegacyMcpAudience", true);
-
-    public static IEnumerable<string> ValidMcpAudiences(IConfiguration configuration) =>
-        AcceptLegacyMcpAudience(configuration)
-            ? [Mcp(configuration), Web(configuration)]
-            : [Mcp(configuration)];
 }

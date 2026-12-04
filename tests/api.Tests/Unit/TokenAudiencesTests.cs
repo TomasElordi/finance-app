@@ -38,16 +38,6 @@ public class TokenAudiencesTests
         Assert.Equal("custom", TokenAudiences.Mcp(Config(("OAuth:Issuer", "https://x.test"), ("Jwt:McpAudience", "custom"))));
 
     [Fact]
-    public void ValidMcpAudiences_AcceptsLegacyByDefault_AndNotOnceDisabled()
-    {
-        var issuer = ("OAuth:Issuer", (string?)"https://x.test");
-
-        Assert.Equal(["https://x.test/mcp", "finance-app"], TokenAudiences.ValidMcpAudiences(Config(issuer)));
-        Assert.Equal(["https://x.test/mcp"],
-            TokenAudiences.ValidMcpAudiences(Config(issuer, ("Jwt:AcceptLegacyMcpAudience", "false"))));
-    }
-
-    [Fact]
     public void JwtService_PicksAudienceByClientId()
     {
         var service = new JwtService(Config(("OAuth:Issuer", "https://x.test")));
