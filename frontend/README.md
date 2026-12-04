@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Frontend
 
-## Getting Started
+Next.js 16 (App Router, Server Components y server actions), Tailwind y shadcn/ui. Todo lo que habla con la API corre en el servidor: el navegador nunca ve el access token ni la URL de la API.
 
-First, run the development server:
+## Requisitos
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- Node.js 20.9 o superior (lo que pide Next 16) y npm.
+- La API corriendo en local. Cómo levantarla (Postgres en Docker, `.env.local`, migraciones) está en [docs/local-dev.md](../docs/local-dev.md).
+
+## Variables de entorno
+
+Creá `frontend/.env.development` (git lo ignora):
+
+```
+API_URL=http://localhost:5082
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Variable | Obligatoria | Para qué |
+| --- | --- | --- |
+| `API_URL` | Sí | URL base de la API. Solo se usa del lado del servidor. |
+| `ACCESS_TOKEN_MAX_AGE` | No | Duración en segundos de la cookie de sesión. Por defecto, 86400 (24 h). |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Correr en local
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-## Learn More
+La app queda en [http://localhost:3000](http://localhost:3000). No hay datos de prueba: registrate desde la app y cargá cuentas y asientos desde la UI.
 
-To learn more about Next.js, take a look at the following resources:
+## Antes de abrir un PR
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run lint
+npx tsc --noEmit
+npm run test        # Vitest
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Estructura
 
-## Deploy on Vercel
+- `app/`: rutas. Cada `page.tsx` solo compone: lee datos y renderiza la vista de la feature.
+- `src/features/<feature>/`: `actions/`, `components/`, `data/`, `types/` y `utils/` de cada feature.
+- `src/shared/`: lo que usan dos o más features (`components/ui` es shadcn).
+- `proxy.ts`: el proxy de Next que protege las rutas autenticadas.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Las convenciones completas (lecturas cacheadas, server actions, componentes) están en [docs/frontend.md](../docs/frontend.md).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Deploy
+
+El frontend se despliega en Vercel.
