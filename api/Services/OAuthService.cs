@@ -21,8 +21,13 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
     private static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan RefreshLifetime = TimeSpan.FromDays(90);
     private static readonly int AccessTokenSeconds = (int)JwtService.AccessTokenLifetime.TotalSeconds;
-    private const int MaxRedirectUris = 10;
+    private const int MaxRedirectUris = 5;
     private const int MaxRedirectUriLength = 2048;
+    private const int MaxClientNameLength = 200;
+    // Housekeeping for dynamic registration: a client that never got a code is dropped after
+    // a day, and one unused for longer than a refresh token lives has no valid tokens left.
+    public static readonly TimeSpan UnusedClientLifetime = TimeSpan.FromDays(1);
+    public static readonly TimeSpan IdleClientLifetime = RefreshLifetime;
 
     // Only these hosts (plus loopback, for local tools like MCP Inspector) may receive
     // authorization codes. Anyone can register a client, so without this an attacker
@@ -39,33 +44,69 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
             throw new OAuthException("invalid_redirect_uri", "At least one redirect_uri is required.");
         if (redirectUris.Count > MaxRedirectUris)
             throw new OAuthException("invalid_redirect_uri", "Too many redirect_uris.");
-        foreach (var uri in redirectUris)
+        for (var i = 0; i < redirectUris.Count; i++)
         {
+            var uri = redirectUris[i];
             if (uri is null || uri.Length > MaxRedirectUriLength)
                 throw new OAuthException("invalid_redirect_uri", "redirect_uri is missing or too long.");
-            // Echo a bounded prefix only: the error ends up in logs and responses.
+            // The URI isn't echoed, only its position: the error ends up in logs and responses.
             if (!IsAllowedRedirectUri(uri))
-                throw new OAuthException("invalid_redirect_uri", $"redirect_uri not allowed: {uri[..Math.Min(uri.Length, 200)]}");
+                throw new OAuthException("invalid_redirect_uri",
+                    $"redirect_uris[{i}] not allowed: it must be https on an allowed host, or loopback.");
         }
 
         var method = tokenEndpointAuthMethod ?? "none";
         if (method is not ("none" or "client_secret_post" or "client_secret_basic"))
             throw new OAuthException("invalid_client_metadata", $"Unsupported token_endpoint_auth_method: {method}");
 
+        await DeleteStaleClientsAsync();
+
         string? secret = method == "none" ? null : NewToken();
-        var name = clientName?.Trim() ?? "";
+        var name = CleanClientName(clientName);
         var client = new OAuthClient
         {
             Id = Guid.NewGuid(),
             ClientId = NewToken(24),
             ClientSecretHash = secret is null ? null : Hash(secret),
-            Name = name.Length == 0 ? "MCP client" : name[..Math.Min(name.Length, 200)],
+            Name = name.Length == 0 ? "MCP client" : name,
             RedirectUris = redirectUris,
             CreatedAt = DateTime.UtcNow
         };
         db.OAuthClients.Add(client);
         await db.SaveChangesAsync();
         return new OAuthRegisteredClient(client, secret);
+    }
+
+    // Deleting a client cascades to its codes and refresh tokens.
+    private async Task DeleteStaleClientsAsync()
+    {
+        var now = DateTime.UtcNow;
+        var neverUsedBefore = now - UnusedClientLifetime;
+        var idleBefore = now - IdleClientLifetime;
+        await db.OAuthClients
+            .Where(c => (c.LastUsedAt == null && c.CreatedAt < neverUsedBefore) || c.LastUsedAt < idleBefore)
+            .ExecuteDeleteAsync();
+    }
+
+    // The name is shown on the login page and written to the logs: drop control and
+    // formatting characters (line breaks, bidi overrides) and collapse whitespace.
+    public static string CleanClientName(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return "";
+        var sb = new StringBuilder(Math.Min(name.Length, MaxClientNameLength));
+        foreach (var ch in name)
+        {
+            var category = char.GetUnicodeCategory(ch);
+            if (category is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format
+                or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator)
+            {
+                if (ch is '\t' or '\n' or '\r' or '\u2028' or '\u2029') sb.Append(' ');
+                continue;
+            }
+            sb.Append(ch);
+        }
+        var cleaned = string.Join(' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return cleaned.Length <= MaxClientNameLength ? cleaned : cleaned[..MaxClientNameLength].TrimEnd();
     }
 
     // Validates an authorization request before showing the login page. Errors here are
@@ -100,6 +141,7 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
         await db.OAuthAuthorizationCodes.Where(c => c.ExpiresAt < DateTime.UtcNow).ExecuteDeleteAsync();
 
         var code = NewToken();
+        client.LastUsedAt = DateTime.UtcNow;
         db.OAuthAuthorizationCodes.Add(new OAuthAuthorizationCode
         {
             Id = Guid.NewGuid(),
@@ -175,6 +217,7 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
     {
         var accessToken = jwtService.GenerateTokens(user.Id, user.Name, user.Email, client.ClientId).AccessToken;
         var refreshToken = NewToken();
+        client.LastUsedAt = DateTime.UtcNow;
         db.OAuthRefreshTokens.Add(new OAuthRefreshToken
         {
             Id = Guid.NewGuid(),
