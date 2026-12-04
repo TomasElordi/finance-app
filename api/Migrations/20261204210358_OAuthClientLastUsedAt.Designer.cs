@@ -13,8 +13,8 @@ using api.Data;
 namespace api.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261204210730_WebTokensRevokedAt")]
-    partial class WebTokensRevokedAt
+    [Migration("20261204210358_OAuthClientLastUsedAt")]
+    partial class OAuthClientLastUsedAt
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -734,6 +734,10 @@ namespace api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTime?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1138,10 +1142,6 @@ namespace api.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("password");
-
-                    b.Property<DateTime?>("WebTokensRevokedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("web_tokens_revoked_at");
 
                     b.HasKey("Id")
                         .HasName("pk_users");

@@ -46,6 +46,7 @@ describe("changePasswordAction", () => {
 
     expect(fetchMock).toHaveBeenCalledWith("/auth/password", {
       method: "POST",
+      forwardClientIp: true,
       body: JSON.stringify({ currentPassword: "old-password", newPassword: "new-password" }),
     });
     expect(updateTag).toHaveBeenCalledWith("session:hash-of-tok");

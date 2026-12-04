@@ -1,5 +1,5 @@
 import { decodeJwt } from "jose";
-import { apiBaseUrl } from "./envs";
+import { apiBaseUrl, clientIpForwardSecret } from "./envs";
 import { ApiResponse } from "../types/api";
 import { AuthResponse } from "@/src/features/auth/shared/types/auth-response";
 
@@ -52,13 +52,28 @@ export function tokenSecondsLeft(token: string | null | undefined, now = Date.no
   }
 }
 
+// The visitor's address from the incoming request, sent with the shared secret so the API's
+// per-address limit on /auth/refresh counts each visitor (like clientIpHeaders in api.ts,
+// which reads next/headers and so can't run in the proxy).
+export function forwardedIpHeaders(incoming: Headers): Record<string, string> {
+  if (!clientIpForwardSecret) return {};
+  const ip =
+    incoming.get("x-real-ip")?.trim() ||
+    incoming.get("x-forwarded-for")?.split(",")[0]?.trim();
+  if (!ip) return {};
+  return { "X-Client-Ip": ip, "X-Client-Ip-Secret": clientIpForwardSecret };
+}
+
 // Trades the refresh token for a new pair. Null when the API refuses it (used, expired,
 // sessions closed) or can't be reached: the caller decides what that means.
-export async function refreshTokens(refreshToken: string): Promise<AuthResponse | null> {
+export async function refreshTokens(
+  refreshToken: string,
+  extraHeaders: Record<string, string> = {},
+): Promise<AuthResponse | null> {
   try {
     const res = await fetch(`${apiBaseUrl}/auth/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...extraHeaders },
       body: JSON.stringify({ refreshToken }),
       cache: "no-store",
     });

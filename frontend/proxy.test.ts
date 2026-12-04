@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 
-vi.mock("./src/shared/lib/envs", () => ({ apiBaseUrl: "https://api.test" }));
+vi.mock("./src/shared/lib/envs", () => ({ apiBaseUrl: "https://api.test", clientIpForwardSecret: "secret-1" }));
 
 import { PAGES, PROTECTED_PAGES } from "./src/shared/lib/pages";
 import { config, proxy } from "./proxy";
@@ -20,7 +20,7 @@ function signedIn(value: boolean) {
 }
 
 async function run(path: string) {
-  const request = new NextRequest(new URL(path, ORIGIN));
+  const request = new NextRequest(new URL(path, ORIGIN), { headers: { "x-real-ip": "203.0.113.7" } });
   for (const [name, value] of Object.entries(cookies)) request.cookies.set(name, value);
   return proxy(request);
 }
@@ -144,6 +144,7 @@ describe("proxy renewing the access token", () => {
     expect(fetchMock).toHaveBeenCalledWith("https://api.test/auth/refresh", expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ refreshToken: "refresh-1" }),
+      headers: expect.objectContaining({ "X-Client-Ip": "203.0.113.7", "X-Client-Ip-Secret": "secret-1" }),
     }));
     expect(setCookie(res, "accessToken")).toBe("renewed-access");
     expect(setCookie(res, "refreshToken")).toBe("renewed-refresh");

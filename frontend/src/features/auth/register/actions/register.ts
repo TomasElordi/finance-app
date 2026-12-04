@@ -48,6 +48,7 @@ export async function registerAction(
       {
         method: "POST",
         auth: false, // No necesita token
+        forwardClientIp: true,
         body: JSON.stringify(parsed.data),
       },
     );

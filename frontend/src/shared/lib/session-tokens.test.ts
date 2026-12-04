@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./envs", () => ({ apiBaseUrl: "https://api.test" }));
+const envs = vi.hoisted(() => ({
+  apiBaseUrl: "https://api.test",
+  clientIpForwardSecret: undefined as string | undefined,
+}));
+vi.mock("./envs", () => envs);
 
-import { refreshTokens, sessionCookies, tokenSecondsLeft } from "./session-tokens";
+import { forwardedIpHeaders, refreshTokens, sessionCookies, tokenSecondsLeft } from "./session-tokens";
 
 function jwt(payload: object) {
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -81,5 +85,33 @@ describe("refreshTokens", () => {
   it("returns null when the API can't be reached", async () => {
     fetchMock.mockRejectedValue(new Error("down"));
     await expect(refreshTokens("x")).resolves.toBeNull();
+  });
+});
+
+describe("forwardedIpHeaders", () => {
+  afterEach(() => {
+    envs.clientIpForwardSecret = undefined;
+  });
+
+  it("sends nothing without the shared secret", () => {
+    expect(forwardedIpHeaders(new Headers({ "x-real-ip": "203.0.113.7" }))).toEqual({});
+  });
+
+  it("prefers x-real-ip and sends it with the secret", () => {
+    envs.clientIpForwardSecret = "abc123";
+    expect(forwardedIpHeaders(new Headers({ "x-real-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1" }))).toEqual({
+      "X-Client-Ip": "203.0.113.7",
+      "X-Client-Ip-Secret": "abc123",
+    });
+  });
+
+  it("falls back to the first x-forwarded-for address", () => {
+    envs.clientIpForwardSecret = "abc123";
+    expect(forwardedIpHeaders(new Headers({ "x-forwarded-for": "198.51.100.1, 10.0.0.1" }))["X-Client-Ip"]).toBe("198.51.100.1");
+  });
+
+  it("sends nothing when the request has no address", () => {
+    envs.clientIpForwardSecret = "abc123";
+    expect(forwardedIpHeaders(new Headers())).toEqual({});
   });
 });

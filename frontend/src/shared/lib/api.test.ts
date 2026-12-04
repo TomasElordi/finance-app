@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./envs", () => ({ apiBaseUrl: "https://api.test" }));
+const envs = vi.hoisted(() => ({
+  apiBaseUrl: "https://api.test",
+  clientIpForwardSecret: undefined as string | undefined,
+}));
+vi.mock("./envs", () => envs);
+const incoming = vi.hoisted(() => ({ value: new Headers() }));
+vi.mock("next/headers", () => ({ headers: vi.fn(async () => incoming.value) }));
 vi.mock("./session", () => ({ session: { getAccessToken: vi.fn() } }));
 vi.mock("next/cache", () => ({ cacheTag: vi.fn() }));
 
@@ -21,6 +27,8 @@ function lastCall() {
 }
 
 beforeEach(() => {
+  envs.clientIpForwardSecret = undefined;
+  incoming.value = new Headers();
   fetchMock.mockReset();
   getAccessToken.mockReset();
   vi.mocked(cacheTag).mockReset();
@@ -163,3 +171,44 @@ describe("fetchApiData", () => {
   });
 });
 
+
+describe("serverFetch with forwardClientIp", () => {
+  it("sends the visitor's address and the shared secret", async () => {
+    envs.clientIpForwardSecret = "s3cret";
+    incoming.value = new Headers({ "x-forwarded-for": "203.0.113.7, 10.0.0.1" });
+    respond("{}");
+
+    await serverFetch("/auth/login", { method: "POST", auth: false, forwardClientIp: true });
+
+    expect(lastCall().headers).toMatchObject({ "X-Client-Ip": "203.0.113.7", "X-Client-Ip-Secret": "s3cret" });
+  });
+
+  it("prefers x-real-ip", async () => {
+    envs.clientIpForwardSecret = "s3cret";
+    incoming.value = new Headers({ "x-real-ip": "198.51.100.2", "x-forwarded-for": "203.0.113.7" });
+    respond("{}");
+
+    await serverFetch("/auth/login", { auth: false, forwardClientIp: true });
+
+    expect(lastCall().headers["X-Client-Ip"]).toBe("198.51.100.2");
+  });
+
+  it("sends nothing extra without the secret", async () => {
+    incoming.value = new Headers({ "x-real-ip": "198.51.100.2" });
+    respond("{}");
+
+    await serverFetch("/auth/login", { auth: false, forwardClientIp: true });
+
+    expect(lastCall().headers).toEqual({ "Content-Type": "application/json" });
+  });
+
+  it("is off unless asked for", async () => {
+    envs.clientIpForwardSecret = "s3cret";
+    incoming.value = new Headers({ "x-real-ip": "198.51.100.2" });
+    respond("{}");
+
+    await serverFetch("/auth/login", { auth: false });
+
+    expect(lastCall().headers).toEqual({ "Content-Type": "application/json" });
+  });
+});

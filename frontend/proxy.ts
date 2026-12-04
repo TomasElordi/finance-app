@@ -11,6 +11,7 @@ import {
   REFRESH_BEFORE_SECONDS,
   refreshTokens,
   SESSION_COOKIES,
+  forwardedIpHeaders,
   sessionCookies,
   tokenSecondsLeft,
 } from "./src/shared/lib/session-tokens";
@@ -31,7 +32,7 @@ export async function proxy(request: NextRequest) {
   let renewed: [string, string][] = [];
   const refreshToken = request.cookies.get(SESSION_COOKIES.REFRESH_TOKEN)?.value;
   if (isProtected && refreshToken && secondsLeft < REFRESH_BEFORE_SECONDS) {
-    const auth = await refreshTokens(refreshToken);
+    const auth = await refreshTokens(refreshToken, forwardedIpHeaders(request.headers));
     if (auth) {
       renewed = sessionCookies(auth);
       for (const [name, value] of renewed) request.cookies.set(name, value);

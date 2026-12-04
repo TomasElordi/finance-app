@@ -26,6 +26,7 @@ public class AppDbContext : DbContext
     public DbSet<OAuthAuthorizationCode> OAuthAuthorizationCodes { get; set; }
     public DbSet<OAuthRefreshToken> OAuthRefreshTokens { get; set; }
     public DbSet<LoginFailure> LoginFailures { get; set; }
+    public DbSet<RateLimitCounter> RateLimitCounters { get; set; }
     public DbSet<RevokedToken> RevokedTokens { get; set; }
     public DbSet<InvestmentPortfolio> InvestmentPortfolios { get; set; }
     public DbSet<InvestmentGroup> InvestmentGroups { get; set; }
@@ -93,6 +94,7 @@ public class AppDbContext : DbContext
             // Deleting a category keeps its expenses, uncategorized.
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.PaidBy).WithMany().HasForeignKey(x => x.PaidByUserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SharedExpenseSplit>(e =>
@@ -109,6 +111,7 @@ public class AppDbContext : DbContext
             e.HasOne(s => s.Group).WithMany().HasForeignKey(s => s.GroupId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(s => s.FromUser).WithMany().HasForeignKey(s => s.FromUserId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(s => s.ToUser).WithMany().HasForeignKey(s => s.ToUserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(s => s.CreatedBy).WithMany().HasForeignKey(s => s.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // OAuth for MCP clients. Revoking a client removes its codes and tokens.
@@ -140,7 +143,16 @@ public class AppDbContext : DbContext
         {
             e.ToTable("login_failures");
             e.Property(f => f.Email).HasMaxLength(320);
+            e.Property(f => f.Address).HasMaxLength(64);
             e.HasIndex(f => new { f.Email, f.CreatedAt });
+        });
+
+        modelBuilder.Entity<RateLimitCounter>(e =>
+        {
+            e.ToTable("rate_limit_counters");
+            e.HasKey(c => new { c.Key, c.WindowStart });
+            e.Property(c => c.Key).HasMaxLength(400);
+            e.HasIndex(c => c.WindowStart);
         });
 
         modelBuilder.Entity<RevokedToken>(e =>

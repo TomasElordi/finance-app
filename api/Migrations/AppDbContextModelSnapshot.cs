@@ -641,6 +641,11 @@ namespace api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("address");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -731,6 +736,10 @@ namespace api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTime?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -816,6 +825,30 @@ namespace api.Migrations
                         .HasDatabaseName("ix_people_user_id");
 
                     b.ToTable("people", (string)null);
+                });
+
+            modelBuilder.Entity("api.Models.RateLimitCounter", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("key");
+
+                    b.Property<DateTime>("WindowStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("window_start");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer")
+                        .HasColumnName("count");
+
+                    b.HasKey("Key", "WindowStart")
+                        .HasName("pk_rate_limit_counters");
+
+                    b.HasIndex("WindowStart")
+                        .HasDatabaseName("ix_rate_limit_counters_window_start");
+
+                    b.ToTable("rate_limit_counters", (string)null);
                 });
 
             modelBuilder.Entity("api.Models.RefreshToken", b =>
@@ -946,6 +979,9 @@ namespace api.Migrations
                     b.HasIndex("CategoryId")
                         .HasDatabaseName("ix_shared_expenses_category_id");
 
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_shared_expenses_created_by_user_id");
+
                     b.HasIndex("PaidByUserId")
                         .HasDatabaseName("ix_shared_expenses_paid_by_user_id");
 
@@ -1074,6 +1110,10 @@ namespace api.Migrations
                         .HasColumnType("numeric")
                         .HasColumnName("amount");
 
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date")
                         .HasColumnName("date");
@@ -1097,6 +1137,9 @@ namespace api.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_shared_settlements");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_shared_settlements_created_by_user_id");
 
                     b.HasIndex("FromUserId")
                         .HasDatabaseName("ix_shared_settlements_from_user_id");
@@ -1423,6 +1466,13 @@ namespace api.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_shared_expenses_shared_categories_category_id");
 
+                    b.HasOne("api.Models.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_shared_expenses_users_created_by_user_id");
+
                     b.HasOne("api.Models.SharedGroup", "Group")
                         .WithMany()
                         .HasForeignKey("GroupId")
@@ -1438,6 +1488,8 @@ namespace api.Migrations
                         .HasConstraintName("fk_shared_expenses_users_paid_by_user_id");
 
                     b.Navigation("Category");
+
+                    b.Navigation("CreatedBy");
 
                     b.Navigation("Group");
 
@@ -1500,6 +1552,12 @@ namespace api.Migrations
 
             modelBuilder.Entity("api.Models.SharedSettlement", b =>
                 {
+                    b.HasOne("api.Models.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_shared_settlements_users_created_by_user_id");
+
                     b.HasOne("api.Models.User", "FromUser")
                         .WithMany()
                         .HasForeignKey("FromUserId")
@@ -1520,6 +1578,8 @@ namespace api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_shared_settlements_users_to_user_id");
+
+                    b.Navigation("CreatedBy");
 
                     b.Navigation("FromUser");
 

@@ -37,6 +37,8 @@ export async function changePasswordAction(
   try {
     const response = await serverFetch<ApiResponse<unknown>>("/auth/password", {
       method: "POST",
+      // The lockout for wrong passwords is also counted per address.
+      forwardClientIp: true,
       body: JSON.stringify({
         currentPassword: parsed.data.currentPassword,
         newPassword: parsed.data.newPassword,

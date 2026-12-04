@@ -59,6 +59,9 @@ export interface SharedExpense {
   paidByUserId: string;
   paidByName: string;
   splits: SharedSplit[];
+  // Who recorded the expense.
+  createdByUserId: string;
+  createdByName: string;
 }
 
 export interface SharedSettlement {
@@ -70,6 +73,9 @@ export interface SharedSettlement {
   toName: string;
   amount: number;
   note: string | null;
+  // Who recorded the payment. Null for payments recorded before this was stored.
+  createdByUserId: string | null;
+  createdByName: string | null;
 }
 
 export interface SharedAmount {

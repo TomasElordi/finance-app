@@ -15,7 +15,7 @@ namespace api.Controllers;
 // dynamic client registration (RFC 7591) and authorization code + PKCE.
 // Connecting from Claude only needs the /mcp URL; everything else is discovered.
 [ApiExplorerSettings(IgnoreApi = true)]
-public class OAuthController(ILogger<OAuthController> logger, IOAuthService oauth, IAuthService auth, IConfiguration configuration)
+public class OAuthController(ILogger<OAuthController> logger, IOAuthService oauth, IAuthService auth, IConfiguration configuration, ClientAddress clientAddress)
     : ControllerBase
 {
     private const string McpPath = TokenAudiences.McpPath;
@@ -71,8 +71,13 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
         [JsonPropertyName("token_endpoint_auth_method")] public string? TokenEndpointAuthMethod { get; set; }
     }
 
+    // A legitimate registration is well under 1 KB.
+    public const int MaxRegistrationBodyBytes = 16 * 1024;
+
     [HttpPost("/oauth/register")]
     [EnableRateLimiting(RateLimiting.Registration)]
+    [DurableRateLimit(RateLimiting.ClientRegistration)]
+    [MaxRequestBodySize(MaxRegistrationBodyBytes)]
     public async Task<IActionResult> Register([FromBody] RegisterRequest? request)
     {
         // No [ApiController] here (OAuth errors have their own shape), so a body that can't be
@@ -133,6 +138,7 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
 
     [HttpPost("/oauth/authorize")]
     [EnableRateLimiting(RateLimiting.Credentials)]
+    [DurableRateLimit(RateLimiting.Login)]
     [Consumes("application/x-www-form-urlencoded")]
     public async Task<IActionResult> AuthorizeSubmit([FromForm] IFormCollection form)
     {
@@ -156,7 +162,7 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
         {
             user = string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password)
                 ? null
-                : await auth.ValidateCredentialsAsync(email, password);
+                : await auth.ValidateCredentialsAsync(email, password, clientAddress.Resolve(HttpContext));
         }
         catch (TooManyAttemptsException ex)
         {
