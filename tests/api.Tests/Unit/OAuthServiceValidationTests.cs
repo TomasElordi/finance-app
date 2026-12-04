@@ -91,12 +91,13 @@ public class OAuthServiceValidationTests
     }
 
     [Fact]
-    public async Task RegisterClient_DisallowedUri_ThrowsNamingIt()
+    public async Task RegisterClient_DisallowedUri_ThrowsNamingItsPositionNotTheUri()
     {
         var ex = await Assert.ThrowsAsync<OAuthException>(() =>
             CreateService().RegisterClientAsync("x", ["https://claude.ai/ok", "https://evil.example/cb"], null));
         Assert.Equal("invalid_redirect_uri", ex.Error);
-        Assert.Contains("https://evil.example/cb", ex.Message);
+        Assert.Contains("redirect_uris[1]", ex.Message);
+        Assert.DoesNotContain("evil.example", ex.Message);
     }
 
     [Fact]

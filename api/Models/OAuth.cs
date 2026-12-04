@@ -16,6 +16,9 @@ public class OAuthClient
     public required string Name { get; set; }
     public required List<string> RedirectUris { get; set; }
     public required DateTime CreatedAt { get; set; }
+    // Last time the client got an authorization code or tokens. Null until its first use.
+    // Clients that are never used, or stop being used, are deleted (OAuthService).
+    public DateTime? LastUsedAt { get; set; }
 }
 
 public class OAuthAuthorizationCode

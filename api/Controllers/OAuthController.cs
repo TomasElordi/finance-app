@@ -71,8 +71,12 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
         [JsonPropertyName("token_endpoint_auth_method")] public string? TokenEndpointAuthMethod { get; set; }
     }
 
+    // A legitimate registration is well under 1 KB.
+    public const int MaxRegistrationBodyBytes = 16 * 1024;
+
     [HttpPost("/oauth/register")]
     [EnableRateLimiting(RateLimiting.Registration)]
+    [MaxRequestBodySize(MaxRegistrationBodyBytes)]
     public async Task<IActionResult> Register([FromBody] RegisterRequest? request)
     {
         // No [ApiController] here (OAuth errors have their own shape), so a body that can't be

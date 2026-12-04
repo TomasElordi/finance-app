@@ -126,21 +126,95 @@ public class ClientRegistrationTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task Register_TenRedirectUris_Returns201()
+    public async Task Register_FiveRedirectUris_Returns201()
     {
-        var uris = Enumerable.Range(0, 10).Select(i => $"https://claude.ai/cb/{i}").ToArray();
+        var uris = Enumerable.Range(0, 5).Select(i => $"https://claude.ai/cb/{i}").ToArray();
         Assert.Equal(HttpStatusCode.Created, (await api.PostRegister(new { redirect_uris = uris })).StatusCode);
     }
 
     [Fact]
-    public async Task Register_MoreThanTenRedirectUris_Returns400()
+    public async Task Register_MoreThanFiveRedirectUris_Returns400()
     {
-        var uris = Enumerable.Range(0, 11).Select(i => $"https://claude.ai/cb/{i}").ToArray();
+        var uris = Enumerable.Range(0, 6).Select(i => $"https://claude.ai/cb/{i}").ToArray();
 
         var response = await api.PostRegister(new { redirect_uris = uris });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("invalid_redirect_uri", (await response.ReadOAuthError()).Error);
+    }
+
+    [Fact]
+    public async Task Register_RedirectUriLongerThan2048Chars_Returns400()
+    {
+        var uri = "https://claude.ai/" + new string('a', 2048);
+
+        var response = await api.PostRegister(new { redirect_uris = new[] { uri } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_redirect_uri", (await response.ReadOAuthError()).Error);
+    }
+
+    [Fact]
+    public async Task Register_DisallowedRedirectUri_IsNotEchoedInTheError()
+    {
+        var marker = $"marker{Guid.NewGuid():N}";
+
+        var response = await api.PostRegister(new { redirect_uris = new[] { $"https://evil.example/{marker}" } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain(marker, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Register_BodyOver16KB_Returns413AndStoresNothing()
+    {
+        var name = $"big-{Guid.NewGuid():N}";
+        var response = await api.PostRegister(new
+        {
+            client_name = name, redirect_uris = new[] { OAuthFlow.RedirectUri }, padding = new string('x', 17 * 1024),
+        });
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        await using var db = api.CreateDbContext();
+        Assert.False(await db.OAuthClients.AnyAsync(c => c.Name == name));
+    }
+
+    [Fact]
+    public async Task Register_BodyJustUnder16KB_Returns201()
+    {
+        var response = await api.PostRegister(new
+        {
+            redirect_uris = new[] { OAuthFlow.RedirectUri }, padding = new string('x', 15 * 1024),
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Claude\nINFO fake log line", "Claude INFO fake log line")]
+    [InlineData("Claude\r\n\tDesktop", "Claude Desktop")]
+    [InlineData("Cl\u0000au\u001bde", "Claude")]
+    [InlineData("\u202Eevil\u202C name", "evil name")]
+    [InlineData("a\u2028b", "a b")]
+    public async Task Register_NameWithControlCharacters_IsStoredWithoutThem(string name, string expected)
+    {
+        var response = await api.PostRegister(new { client_name = name, redirect_uris = new[] { OAuthFlow.RedirectUri } });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(expected, doc.RootElement.GetProperty("client_name").GetString());
+        await using var db = api.CreateDbContext();
+        var clientId = doc.RootElement.GetProperty("client_id").GetString();
+        Assert.Equal(expected, (await db.OAuthClients.SingleAsync(c => c.ClientId == clientId)).Name);
+    }
+
+    [Fact]
+    public async Task Register_NameOnlyControlCharacters_UsesDefaultName()
+    {
+        var response = await api.PostRegister(new { client_name = "\n\r\t\u0007", redirect_uris = new[] { OAuthFlow.RedirectUri } });
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("MCP client", doc.RootElement.GetProperty("client_name").GetString());
     }
 
     [Theory]
