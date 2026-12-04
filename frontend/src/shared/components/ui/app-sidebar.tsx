@@ -26,6 +26,7 @@ import {
   LogOut,
   Plug,
   Receipt,
+  ShieldCheck,
   Target,
   TrendingUp,
   User2,
@@ -42,6 +43,7 @@ import {
 } from "./dropdown-menu";
 import { logoutAction } from "@/src/features/auth/logout/actions/logout";
 import { ConnectMcpSheet } from "../connect-mcp-sheet";
+import { AccountSecuritySheet } from "@/src/features/auth/account-security/components/account-security-sheet";
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
 
@@ -106,6 +108,7 @@ export function AppSidebar({
   mcpUrl: string;
 }) {
   const [mcpOpen, setMcpOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
   const closeMobile = () => {
@@ -179,6 +182,10 @@ export function AppSidebar({
                   <Plug />
                   Conectar MCP
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setSecurityOpen(true)}>
+                  <ShieldCheck />
+                  Seguridad
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
@@ -198,6 +205,7 @@ export function AppSidebar({
           open={mcpOpen}
           onOpenChange={setMcpOpen}
         />
+        <AccountSecuritySheet open={securityOpen} onOpenChange={setSecurityOpen} />
       </SidebarFooter>
     </Sidebar>
   );

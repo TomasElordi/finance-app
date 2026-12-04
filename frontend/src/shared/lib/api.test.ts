@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const envs = vi.hoisted(() => ({
   apiBaseUrl: "https://api.test",
-  accessTokenMaxAge: 86400,
   clientIpForwardSecret: undefined as string | undefined,
 }));
 vi.mock("./envs", () => envs);

@@ -41,16 +41,41 @@ public class AuthController(ILogger<AuthController> logger, IAuthService authSer
     public async Task<IActionResult> Refresh([FromBody] RefreshRequestDto dto) =>
         Ok(ApiResponse<AuthResponseDto>.Ok(await authService.RefreshAsync(dto.RefreshToken)));
 
-    // Revokes the access token used for this request and the user's web refresh tokens.
-    // MCP connections are left alone; they have their own endpoint below.
+    // Revokes the access token used for this request and this session's refresh token.
+    // Other sessions and MCP connections are left alone; they have their own endpoints below.
     [HttpPost("logout")]
     [Authorize]
-    public async Task<IActionResult> Logout()
+    public async Task<IActionResult> Logout([FromBody] LogoutRequestDto? dto)
     {
         if (HttpContext.Items[AccessTokenInfo.HttpContextKey] is AccessTokenInfo token)
             await revocation.RevokeAsync(token);
-        await authService.LogoutAsync(UserId);
+        await authService.LogoutAsync(UserId, dto?.RefreshToken);
         return NoContent();
+    }
+
+    // Closes every web session of the user, this one included. MCP clients stay connected.
+    // Answers with an ApiResponse (not 204) so the frontend can tell success from an empty 401.
+    [HttpPost("sessions/revoke")]
+    [Authorize]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RevokeSessions()
+    {
+        await revocation.RevokeWebSessionsAsync(UserId);
+        logger.LogInformation("Web sessions revoked for User: {User}", UserId);
+        return Ok(ApiResponse<object>.Ok(new { }));
+    }
+
+    // Wrong current password (400) and lockout (429) reach the client through ApiExceptionFilter.
+    // On success every session (web and MCP) is closed, this one included.
+    [HttpPost("password")]
+    [Authorize]
+    [EnableRateLimiting(RateLimiting.Credentials)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequestDto dto)
+    {
+        await authService.ChangePasswordAsync(UserId, dto, clientAddress.Resolve(HttpContext));
+        logger.LogInformation("Password changed for User: {User}", UserId);
+        return Ok(ApiResponse<object>.Ok(new { }));
     }
 
     // Disconnects every MCP (OAuth) client of the user: their refresh tokens are deleted

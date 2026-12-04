@@ -20,7 +20,7 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
 {
     private static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan RefreshLifetime = TimeSpan.FromDays(90);
-    private static readonly int AccessTokenSeconds = (int)JwtService.AccessTokenLifetime.TotalSeconds;
+    private static readonly int AccessTokenSeconds = (int)JwtService.McpAccessTokenLifetime.TotalSeconds;
     private const int MaxRedirectUris = 5;
     private const int MaxRedirectUriLength = 2048;
     private const int MaxClientNameLength = 200;

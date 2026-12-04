@@ -28,12 +28,19 @@ import {
   InputGroupInput,
 } from "@/src/shared/components/ui/input-group";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
+import {
+  LOGIN_NOTICE_PARAM,
+  loginNoticeMessage,
+} from "@/src/features/auth/account-security/types/login-notice";
 
 const initialState: LoginActionState = { status: "idle" };
 
 export default function LoginCard() {
   // Set by the proxy when a logged-out user opened a protected link (e.g. an invite).
-  const next = useSearchParams().get(NEXT_PARAM);
+  const searchParams = useSearchParams();
+  const next = searchParams.get(NEXT_PARAM);
+  // Set after a password change or "close all sessions".
+  const notice = loginNoticeMessage(searchParams.get(LOGIN_NOTICE_PARAM));
   const [email, setEmail] = useState("");
   const [state, formAction, pending] = useActionState(
     loginAction,
@@ -56,6 +63,9 @@ export default function LoginCard() {
         </CardAction>
       </CardHeader>
       <CardContent>
+        {notice && state.status === "idle" && (
+          <p className="mb-4 rounded-md bg-muted px-3 py-2 text-sm">{notice}</p>
+        )}
         <form action={formAction}>
           {next && <input type="hidden" name={NEXT_PARAM} value={next} />}
           <div className="flex flex-col gap-6">
