@@ -19,7 +19,8 @@ El repo es público. Todo lo que se commitea queda en el historial para siempre.
 - Todo controller con datos de usuario lleva `[Authorize]`. Los endpoints anónimos (login, registro, OAuth, well-known) son excepciones explícitas.
 - Los access tokens son JWT con `jti`, que se valida contra la tabla de revocados en cada request (`Program.cs`, `OnTokenValidated`). Los refresh tokens se guardan solo como hash SHA-256 y rotan en cada uso.
 - **Toda consulta filtra por usuario o membresía.** Un id ajeno se responde como inexistente (404). Los ids que vienen en el body también se validan: una cuenta usada en un asiento, una persona en un card item, un miembro en un split.
-- Login: el mismo mensaje para un email inexistente y para una contraseña incorrecta, y bloqueo después de N fallos.
+- Login: el mismo mensaje para un email inexistente y para una contraseña incorrecta. Los fallos se cuentan por email **y dirección del cliente**: 5 en 15 minutos bloquean esa dirección para esa cuenta (no a su dueño desde otra), y 50 desde todas las direcciones juntas bloquean la cuenta. Un login correcto limpia solo los fallos de su propia dirección.
+- Registro: un email ya usado responde con un mensaje genérico (`AuthService.RegistrationFailedMessage`), y después de 3 registros con emails ya usados desde una dirección en una hora, esa dirección no puede registrarse hasta que termine la hora.
 - OAuth/MCP:
   - Las `redirect_uri` solo pueden apuntar a hosts permitidos (`OAuth:AllowedRedirectHosts`) o a loopback.
   - PKCE es obligatorio.
@@ -33,7 +34,8 @@ El repo es público. Todo lo que se commitea queda en el historial para siempre.
 
 - Validá en el service: largo, rango, `Money.EnsureWithinLimit`, `Period.Validate` y tamaño de las colecciones.
 - Los enums entran solo por nombre (`"Debit"`, nunca `1`): cada enum de `Models/Enums` lleva `[JsonConverter(typeof(StrictEnumConverter<T>))]` (un test lo exige) y el service valida `Enum.IsDefined`, porque las tools MCP arman los DTOs sin pasar por JSON.
-- Los endpoints anónimos que crean filas o verifican contraseñas llevan `[EnableRateLimiting(...)]` (`Infrastructure/RateLimiting.cs`).
+- Los endpoints anónimos que crean filas o verifican contraseñas llevan `[EnableRateLimiting(...)]` (en memoria, por instancia) y `[DurableRateLimit(...)]` (en la tabla `rate_limit_counters`, igual para todas las instancias del Lambda). Los límites están en `Infrastructure/RateLimiting.cs`.
+- La dirección del cliente sale de `ClientAddress`: la de la conexión o, si viene con el secreto compartido (`ClientIp:ForwardSecret`), el header `X-Client-Ip` que manda el frontend. IPv6 se agrupa por /64. Sin el secreto configurado, los límites por dirección de los endpoints que llama el frontend (`ThroughWebApp`) quedan apagados, porque todos los visitantes compartirían la dirección del servidor de Next.
 - Usá siempre EF/LINQ o consultas parametrizadas. Nunca SQL concatenado.
 - En el frontend, los segmentos de URL se arman con `apiPath`, que rechaza `..`, `/`, `?` y `#`.
 

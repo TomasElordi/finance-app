@@ -1,5 +1,6 @@
 using System.Net;
 using api.DTOs;
+using api.Services;
 using api.Tests.Integration.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -54,7 +55,8 @@ public class RegisterTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.ReadApi<AuthResponseDto>();
         Assert.False(body.Success);
-        Assert.Equal("Email already exists.", body.Message);
+        Assert.Equal(AuthService.RegistrationFailedMessage, body.Message);
+        Assert.DoesNotContain(email, body.Message, StringComparison.OrdinalIgnoreCase);
         await using var db = api.CreateDbContext();
         Assert.Equal(1, await db.Users.CountAsync(u => u.Email == email));
     }

@@ -47,6 +47,7 @@ describe("loginAction", () => {
     expect(fetchMock).toHaveBeenCalledWith("/auth/login", {
       method: "POST",
       auth: false,
+      forwardClientIp: true,
       body: JSON.stringify(credentials),
     });
     expect(session.setAccessToken).toHaveBeenCalledWith("tok");

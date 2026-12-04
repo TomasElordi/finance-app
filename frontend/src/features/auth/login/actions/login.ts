@@ -38,6 +38,7 @@ export async function loginAction(
       {
         method: "POST",
         auth: false, // No necesita token
+        forwardClientIp: true,
         body: JSON.stringify(parsed.data),
       },
     );

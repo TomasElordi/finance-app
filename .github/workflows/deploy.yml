@@ -78,12 +78,14 @@ jobs:
         env:
           POSTGRES_APP_PASSWORD: ${{ secrets.POSTGRES_APP_PASSWORD }}
           JWT_KEY: ${{ secrets.JWT_KEY }}
+          # Optional: shared with the frontend (CLIENT_IP_FORWARD_SECRET in Vercel), hex only.
+          CLIENT_IP_FORWARD_SECRET: ${{ secrets.CLIENT_IP_FORWARD_SECRET }}
           OAUTH_ISSUER: ${{ steps.issuer.outputs.url }}
         run: |
           sam deploy \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
-            --parameter-overrides "SupabaseProjectRef=lvkfyupzdkjxrisgapti JwtIssuer=finance-api JwtAudience=finance-app PostgresAppPassword=${POSTGRES_APP_PASSWORD} JwtKey=${JWT_KEY}${OAUTH_ISSUER:+ OAuthIssuer=${OAUTH_ISSUER}}"
+            --parameter-overrides "SupabaseProjectRef=lvkfyupzdkjxrisgapti JwtIssuer=finance-api JwtAudience=finance-app PostgresAppPassword=${POSTGRES_APP_PASSWORD} JwtKey=${JWT_KEY}${OAUTH_ISSUER:+ OAuthIssuer=${OAUTH_ISSUER}}${CLIENT_IP_FORWARD_SECRET:+ ClientIpForwardSecret=${CLIENT_IP_FORWARD_SECRET}}"
 
       # Old deploy zips pile up in the SAM bucket; keep only the deployed one.
       # A failed cleanup shouldn't mark the deploy as failed.

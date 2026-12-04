@@ -26,6 +26,7 @@ public class AppDbContext : DbContext
     public DbSet<OAuthAuthorizationCode> OAuthAuthorizationCodes { get; set; }
     public DbSet<OAuthRefreshToken> OAuthRefreshTokens { get; set; }
     public DbSet<LoginFailure> LoginFailures { get; set; }
+    public DbSet<RateLimitCounter> RateLimitCounters { get; set; }
     public DbSet<RevokedToken> RevokedTokens { get; set; }
     public DbSet<InvestmentPortfolio> InvestmentPortfolios { get; set; }
     public DbSet<InvestmentGroup> InvestmentGroups { get; set; }
@@ -140,7 +141,16 @@ public class AppDbContext : DbContext
         {
             e.ToTable("login_failures");
             e.Property(f => f.Email).HasMaxLength(320);
+            e.Property(f => f.Address).HasMaxLength(64);
             e.HasIndex(f => new { f.Email, f.CreatedAt });
+        });
+
+        modelBuilder.Entity<RateLimitCounter>(e =>
+        {
+            e.ToTable("rate_limit_counters");
+            e.HasKey(c => new { c.Key, c.WindowStart });
+            e.Property(c => c.Key).HasMaxLength(400);
+            e.HasIndex(c => c.WindowStart);
         });
 
         modelBuilder.Entity<RevokedToken>(e =>

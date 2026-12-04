@@ -1,22 +1,39 @@
 import { createHash } from "node:crypto";
 import { cacheTag } from "next/cache";
-import { apiBaseUrl } from "./envs";
+import { headers as requestHeaders } from "next/headers";
+import { apiBaseUrl, clientIpForwardSecret } from "./envs";
 import { ApiResponse } from "../types/api";
 import { session } from "./session";
 
 interface FetchOptions extends RequestInit {
   auth?: boolean;
+  // Pass on the visitor's address (see clientIpHeaders). Only from server actions:
+  // it reads the incoming request's headers, which "use cache" functions can't.
+  forwardClientIp?: boolean;
+}
+
+// The visitor's address as the hosting platform reports it (Vercel sets x-real-ip and
+// x-forwarded-for itself), sent with the shared secret so the API can trust it.
+export async function clientIpHeaders(): Promise<Record<string, string>> {
+  if (!clientIpForwardSecret) return {};
+  const incoming = await requestHeaders();
+  const ip =
+    incoming.get("x-real-ip")?.trim() ||
+    incoming.get("x-forwarded-for")?.split(",")[0]?.trim();
+  if (!ip) return {};
+  return { "X-Client-Ip": ip, "X-Client-Ip-Secret": clientIpForwardSecret };
 }
 
 export async function serverFetch<T>(
   path: string,
   options: FetchOptions = {},
 ): Promise<T> {
-  const { auth = true, headers: customHeaders, ...rest } = options;
+  const { auth = true, forwardClientIp = false, headers: customHeaders, ...rest } = options;
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(customHeaders as Record<string, string>),
+    ...(forwardClientIp ? await clientIpHeaders() : {}),
   };
 
   if (auth) {

@@ -44,6 +44,7 @@ describe("registerAction", () => {
     expect(fetchMock).toHaveBeenCalledWith("/auth/register", {
       method: "POST",
       auth: false,
+      forwardClientIp: true,
       body: JSON.stringify(valid),
     });
     expect(session.setAccessToken).toHaveBeenCalledWith("tok");
