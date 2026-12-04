@@ -1,6 +1,7 @@
 using api.Data;
 using api.DTOs;
 using api.Exceptions;
+using api.Infrastructure;
 using api.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -10,18 +11,35 @@ using System.Text;
 
 namespace api.Services;
 
-public class AuthService(AppDbContext db, IJwtService jwtService) : IAuthService
+public class AuthService(AppDbContext db, IJwtService jwtService, IRequestThrottle throttle, IConfiguration configuration) : IAuthService
 {
-    public async Task<AuthResponseDto> RegisterAsync(RegisterRequestDto dto)
+    // Said for an email that already has an account. It doesn't name the email or the
+    // reason, and registrations that hit taken emails are limited per address (below), so
+    // the form can't be used to go through a list of emails.
+    public const string RegistrationFailedMessage =
+        "No pudimos crear la cuenta con esos datos. Si ya tenés una, iniciá sesión.";
+
+    // After this many registrations with a taken email from one address in the window,
+    // that address can't register at all until the window ends.
+    private const int MaxTakenEmails = 3;
+    private static readonly TimeSpan TakenEmailWindow = TimeSpan.FromHours(1);
+
+    public async Task<AuthResponseDto> RegisterAsync(RegisterRequestDto dto, string? clientAddress)
     {
+        var takenKey = clientAddress is not null && RateLimiting.IsEnabled(configuration)
+            ? "signup-taken:ip:" + clientAddress
+            : null;
+        if (takenKey is not null && await throttle.CountAsync(takenKey, TakenEmailWindow) >= MaxTakenEmails)
+            throw new TooManyAttemptsException(RateLimiting.TooManyMessage);
+
         var email = NormalizeEmail(dto.Email);
+        // Hashed before looking the email up, so a taken email doesn't answer faster.
+        var hashed = new PasswordHasher<string>().HashPassword(null!, dto.Password);
+
         // Emails are compared without case, so "Ana@x.com" can't open a second account
         // next to "ana@x.com". Older rows may still have mixed case, hence lower() here.
         if (await db.Users.AnyAsync(u => u.Email.ToLower() == email))
-            throw new DuplicateEmailException("Email already exists.");
-
-        var hasher = new PasswordHasher<string>();
-        var hashed = hasher.HashPassword(null!, dto.Password);
+            throw await EmailTakenAsync(takenKey);
 
         var user = new User { Id = Guid.NewGuid(), Name = dto.Name.Trim(), Email = email, Password = hashed };
         db.Users.Add(user);
@@ -32,19 +50,27 @@ public class AuthService(AppDbContext db, IJwtService jwtService) : IAuthService
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pgEx && pgEx.SqlState == PostgresErrorCodes.UniqueViolation)
         {
-            throw new DuplicateEmailException("Email already exists.");
+            db.ChangeTracker.Clear();
+            throw await EmailTakenAsync(takenKey);
         }
 
         return await IssueTokensAsync(user);
+    }
+
+    private async Task<Exception> EmailTakenAsync(string? takenKey)
+    {
+        if (takenKey is not null)
+            await throttle.HitAsync(takenKey, TakenEmailWindow);
+        return new DuplicateEmailException(RegistrationFailedMessage);
     }
 
     // Same message for an unknown email and a wrong password, so the login can't be used
     // to find out who has an account.
     public const string InvalidCredentialsMessage = "Email o contraseña incorrectos.";
 
-    public async Task<AuthResponseDto> LoginAsync(LoginRequestDto dto)
+    public async Task<AuthResponseDto> LoginAsync(LoginRequestDto dto, string clientAddress)
     {
-        var user = await ValidateCredentialsAsync(dto.Email, dto.Password)
+        var user = await ValidateCredentialsAsync(dto.Email, dto.Password, clientAddress)
             ?? throw new ValidationException(InvalidCredentialsMessage);
         return await IssueTokensAsync(user);
     }
@@ -98,9 +124,9 @@ public class AuthService(AppDbContext db, IJwtService jwtService) : IAuthService
         return matches.Count == 1 ? matches[0] : matches.FirstOrDefault(u => u.Email == email.Trim());
     }
 
-    public async Task<User?> ValidateCredentialsAsync(string email, string password)
+    public async Task<User?> ValidateCredentialsAsync(string email, string password, string clientAddress)
     {
-        await RecordAttemptAsync(email);
+        await RecordAttemptAsync(email, clientAddress);
         var user = await FindByEmailAsync(email);
         // Unknown emails still pay for a hash check, so the response time doesn't tell
         // them apart from a wrong password.
@@ -109,7 +135,7 @@ public class AuthService(AppDbContext db, IJwtService jwtService) : IAuthService
         // A failure is already recorded: the attempt stays in the table.
         if (user is null || !verified)
             return null;
-        await ClearFailuresAsync(email);
+        await ClearFailuresAsync(email, clientAddress);
         return user;
     }
 
@@ -117,12 +143,19 @@ public class AuthService(AppDbContext db, IJwtService jwtService) : IAuthService
         new(() => new PasswordHasher<string>().HashPassword(null!, Guid.NewGuid().ToString()));
 
     // ---------- Login throttling ----------
-    // After MaxFailures failed logins for an email within FailureWindow, further attempts
-    // are rejected (even with the right password) until the oldest failure ages out.
+    // Failed logins are counted per email and client address. After MaxFailures within
+    // FailureWindow from one address, that address can't log in to the account (even with
+    // the right password) until the oldest failure ages out. The owner, from another
+    // address, is not affected: guessing someone's email is not enough to lock them out.
+    // On top of that, MaxFailuresPerEmail from all addresses together lock the account for
+    // everyone, so guessing from many addresses at once still runs into a ceiling.
     // login_failures holds the failures plus the attempts still being checked.
 
     private const int MaxFailures = 5;
+    private const int MaxFailuresPerEmail = 50;
     private static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(15);
+
+    private const string TooManyFailuresMessage = "Demasiados intentos fallidos. Probá de nuevo en 15 minutos.";
 
     private static string ThrottleKey(string email) => email.Trim().ToLowerInvariant();
 
@@ -133,29 +166,35 @@ public class AuthService(AppDbContext db, IJwtService jwtService) : IAuthService
     // guess through.) A refused attempt removes its row, so hammering a locked email doesn't
     // push the end of the lockout further away. A lock per email would also work, but every
     // waiting request would hold a database connection meanwhile.
-    private async Task RecordAttemptAsync(string email)
+    private async Task RecordAttemptAsync(string email, string clientAddress)
     {
         var key = ThrottleKey(email);
         var since = DateTime.UtcNow - FailureWindow;
         // Expired rows of every email go too, so guesses at made-up emails don't pile up.
         await db.LoginFailures.Where(f => f.CreatedAt <= since).ExecuteDeleteAsync();
 
-        var attempt = new LoginFailure { Id = Guid.NewGuid(), Email = key, CreatedAt = DateTime.UtcNow };
+        var attempt = new LoginFailure { Id = Guid.NewGuid(), Email = key, Address = clientAddress, CreatedAt = DateTime.UtcNow };
         db.LoginFailures.Add(attempt);
         await db.SaveChangesAsync();
 
-        var attempts = await db.LoginFailures.CountAsync(f => f.Email == key && f.CreatedAt > since);
-        if (attempts > MaxFailures)
+        var recent = db.LoginFailures.Where(f => f.Email == key && f.CreatedAt > since);
+        var counts = await recent
+            .GroupBy(_ => 1)
+            .Select(g => new { All = g.Count(), FromAddress = g.Count(f => f.Address == clientAddress) })
+            .SingleAsync();
+        if (counts.FromAddress > MaxFailures || counts.All > MaxFailuresPerEmail)
         {
             await db.LoginFailures.Where(f => f.Id == attempt.Id).ExecuteDeleteAsync();
-            throw new TooManyAttemptsException("Demasiados intentos fallidos. Probá de nuevo en 15 minutos.");
+            throw new TooManyAttemptsException(TooManyFailuresMessage);
         }
     }
 
-    private Task ClearFailuresAsync(string email)
+    // A successful login clears the failures from its own address only: it says nothing
+    // about the attempts made from elsewhere.
+    private Task ClearFailuresAsync(string email, string clientAddress)
     {
         var key = ThrottleKey(email);
-        return db.LoginFailures.Where(f => f.Email == key).ExecuteDeleteAsync();
+        return db.LoginFailures.Where(f => f.Email == key && f.Address == clientAddress).ExecuteDeleteAsync();
     }
 
     public async Task LogoutAsync(Guid userId)

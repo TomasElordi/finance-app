@@ -47,7 +47,8 @@ public class ThingTests(ApiFactory api)
 - Cada test crea sus propios usuarios con `api.CreateUserAsync()`. Como todos los datos están separados por usuario, los tests no se pisan y no hace falta limpiar la DB.
 - No dependas del orden de los tests ni de datos que creó otro test.
 - `api.CreateDbContext()` sirve para preparar estados difíciles de lograr por HTTP y para verificar lo que quedó guardado.
-- El rate limiting está desactivado en los tests. Para probarlo: `api.WithWebHostBuilder(b => b.UseSetting("RateLimiting:Enabled", "true"))`.
+- El rate limiting está desactivado en los tests. Para probarlo: `api.WithWebHostBuilder(b => b.UseSetting("RateLimiting:Enabled", "true"))`. Cada host así es como una instancia del Lambda aparte (su propio limitador en memoria, la misma base).
+- Para que un request venga de una dirección dada: `client.FromAddress(ClientAddressExtensions.NewAddress())`. Usá una dirección nueva por test, así los contadores de un test no afectan a otro.
 - Nombres: `Metodo_Escenario_ResultadoEsperado`.
 - Assert de xUnit plano. `[Theory]` + `[InlineData]` para tablas de casos.
 

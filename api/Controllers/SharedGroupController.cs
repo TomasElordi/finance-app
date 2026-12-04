@@ -23,6 +23,7 @@ public class SharedGroupController(ISharedGroupService service) : ApiControllerB
 
     [HttpPost("join")]
     [EnableRateLimiting(RateLimiting.Credentials)]
+    [DurableRateLimit(RateLimiting.Join)]
     [ProducesResponseType(typeof(ApiResponse<SharedGroupDetailDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> JoinGroup([FromBody] JoinSharedGroupRequestDto request) =>
         Ok(ApiResponse<SharedGroupDetailDto>.Ok(await service.JoinGroupAsync(UserId, request)));

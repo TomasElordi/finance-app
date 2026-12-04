@@ -19,6 +19,7 @@ API_URL=http://localhost:5082
 | --- | --- | --- |
 | `API_URL` | Sí | URL base de la API. Solo se usa del lado del servidor. |
 | `ACCESS_TOKEN_MAX_AGE` | No | Duración en segundos de la cookie de sesión. Por defecto, 86400 (24 h). |
+| `CLIENT_IP_FORWARD_SECRET` | No | El mismo valor que `ClientIp:ForwardSecret` de la API (secret `CLIENT_IP_FORWARD_SECRET` en GitHub). Con él, el login y el registro le pasan a la API la IP del visitante y los límites por IP se aplican a cada visitante. Solo hex (`openssl rand -hex 32`). Cargalo en Vercel antes que en GitHub. |
 
 ## Correr en local
 

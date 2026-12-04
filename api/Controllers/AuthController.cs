@@ -8,15 +8,17 @@ using Microsoft.AspNetCore.Mvc;
 namespace api.Controllers;
 
 [Route("api/auth")]
-public class AuthController(ILogger<AuthController> logger, IAuthService authService, ITokenRevocationService revocation) : ApiControllerBase
+public class AuthController(ILogger<AuthController> logger, IAuthService authService, ITokenRevocationService revocation, ClientAddress clientAddress) : ApiControllerBase
 {
     [HttpPost("register")]
     [EnableRateLimiting(RateLimiting.Registration)]
+    [DurableRateLimit(RateLimiting.Signup, ThroughWebApp = true)]
     [ProducesResponseType(typeof(ApiResponse<AuthResponseDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Register([FromBody] RegisterRequestDto dto)
     {
         logger.LogInformation("Register for {Email}", MaskEmail(dto.Email));
-        var result = await authService.RegisterAsync(dto);
+        var address = clientAddress.CanTellWebClientsApart ? clientAddress.Resolve(HttpContext) : null;
+        var result = await authService.RegisterAsync(dto, address);
         logger.LogInformation("User {User} created", result.User.Id);
         return Ok(ApiResponse<AuthResponseDto>.Ok(result));
     }
@@ -25,11 +27,12 @@ public class AuthController(ILogger<AuthController> logger, IAuthService authSer
     // with the same message whether the email exists or not.
     [HttpPost("login")]
     [EnableRateLimiting(RateLimiting.Credentials)]
+    [DurableRateLimit(RateLimiting.Login, ThroughWebApp = true)]
     [ProducesResponseType(typeof(ApiResponse<AuthResponseDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Login([FromBody] LoginRequestDto dto)
     {
         logger.LogInformation("Login for {Email}", MaskEmail(dto.Email));
-        return Ok(ApiResponse<AuthResponseDto>.Ok(await authService.LoginAsync(dto)));
+        return Ok(ApiResponse<AuthResponseDto>.Ok(await authService.LoginAsync(dto, clientAddress.Resolve(HttpContext))));
     }
 
     [HttpPost("refresh")]

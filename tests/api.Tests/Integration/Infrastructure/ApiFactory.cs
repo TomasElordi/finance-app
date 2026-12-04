@@ -24,6 +24,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public const string Audience = "finance-app-tests";
     // Tokens for MCP clients are issued for the MCP resource: {OAuth:Issuer}/mcp.
     public const string McpAudience = Issuer + "/mcp";
+    // Lets a test say which client address a request comes from (ClientAddress), like the
+    // web frontend does: see FromAddress.
+    public const string ClientIpForwardSecret = "integration-tests-forward-secret";
 
     // The API connects with the same least-privilege role as in production.
     public const string AppRole = "finance_app";
@@ -62,6 +65,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         Environment.SetEnvironmentVariable("Jwt__Issuer", Issuer);
         Environment.SetEnvironmentVariable("Jwt__Audience", Audience);
         Environment.SetEnvironmentVariable("OAuth__Issuer", Issuer);
+        Environment.SetEnvironmentVariable("ClientIp__ForwardSecret", ClientIpForwardSecret);
         // Every test registers users from the same address; RateLimitingTests turn it on.
         Environment.SetEnvironmentVariable("RateLimiting__Enabled", "false");
         // External price sources point nowhere unless a test sets up a stand-in.
@@ -146,4 +150,21 @@ public sealed record TestUser(Guid Id, string Email, string Password, string Acc
 public sealed class ApiCollection : ICollectionFixture<ApiFactory>
 {
     public const string Name = "api";
+}
+
+public static class ClientAddressExtensions
+{
+    // A random private address, so each test counts against its own limits.
+    public static string NewAddress() =>
+        $"10.{Random.Shared.Next(256)}.{Random.Shared.Next(256)}.{Random.Shared.Next(1, 255)}";
+
+    // Every request of this client claims to come from the given address.
+    public static HttpClient FromAddress(this HttpClient client, string address, string secret = ApiFactory.ClientIpForwardSecret)
+    {
+        client.DefaultRequestHeaders.Remove(api.Infrastructure.ClientAddress.AddressHeader);
+        client.DefaultRequestHeaders.Remove(api.Infrastructure.ClientAddress.SecretHeader);
+        client.DefaultRequestHeaders.Add(api.Infrastructure.ClientAddress.AddressHeader, address);
+        client.DefaultRequestHeaders.Add(api.Infrastructure.ClientAddress.SecretHeader, secret);
+        return client;
+    }
 }

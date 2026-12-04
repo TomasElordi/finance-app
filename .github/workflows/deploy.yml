@@ -97,9 +97,14 @@ jobs:
         env:
           POSTGRES_APP_PASSWORD: ${{ secrets.POSTGRES_APP_PASSWORD }}
           JWT_KEY: ${{ secrets.JWT_KEY }}
+          # Optional: shared with the frontend (CLIENT_IP_FORWARD_SECRET in Vercel).
+          CLIENT_IP_FORWARD_SECRET: ${{ secrets.CLIENT_IP_FORWARD_SECRET }}
         run: |
           aws ssm put-parameter --name /finance-app/POSTGRES_PASSWORD --type SecureString --overwrite --value="${POSTGRES_APP_PASSWORD}" >/dev/null
           aws ssm put-parameter --name /finance-app/Jwt/Key --type SecureString --overwrite --value="${JWT_KEY}" >/dev/null
+          if [ -n "${CLIENT_IP_FORWARD_SECRET}" ]; then
+            aws ssm put-parameter --name /finance-app/ClientIp/ForwardSecret --type SecureString --overwrite --value="${CLIENT_IP_FORWARD_SECRET}" >/dev/null
+          fi
 
       # CloudFormation runs with its own execution role (--role-arn), so the GitHub role
       # itself can't create or change IAM, Lambda or API Gateway resources.
