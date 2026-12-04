@@ -209,6 +209,7 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
             .Where(e => e.GroupId == groupId && e.Date >= from && e.Date < to)
             .Include(e => e.Category)
             .Include(e => e.PaidBy)
+            .Include(e => e.CreatedBy)
             .Include(e => e.Splits).ThenInclude(s => s.User)
             .OrderByDescending(e => e.Date).ThenBy(e => e.Description)
             .AsSplitQuery()
@@ -218,6 +219,7 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
             .Where(s => s.GroupId == groupId && s.Date >= from && s.Date < to)
             .Include(s => s.FromUser)
             .Include(s => s.ToUser)
+            .Include(s => s.CreatedBy)
             .OrderByDescending(s => s.Date)
             .ToListAsync();
 
@@ -424,7 +426,8 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
                 FromUserId = request.FromUserId,
                 ToUserId = request.ToUserId,
                 Amount = request.Amount,
-                Note = note
+                Note = note,
+                CreatedByUserId = userId
             };
             db.SharedSettlements.Add(settlement);
             await db.SaveChangesAsync();
@@ -432,6 +435,7 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
             var loaded = await db.SharedSettlements
                 .Include(s => s.FromUser)
                 .Include(s => s.ToUser)
+            .Include(s => s.CreatedBy)
                 .FirstAsync(s => s.Id == settlement.Id);
             return ToDto(loaded);
         });
@@ -660,6 +664,7 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
         var expense = await db.SharedExpenses
             .Include(e => e.Category)
             .Include(e => e.PaidBy)
+            .Include(e => e.CreatedBy)
             .Include(e => e.Splits).ThenInclude(s => s.User)
             .AsSplitQuery()
             .FirstAsync(e => e.Id == expenseId);
@@ -679,7 +684,9 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
         Splits = e.Splits
             .OrderByDescending(s => s.Amount)
             .Select(s => new SharedSplitDto { UserId = s.UserId, Name = s.User.Name, Amount = s.Amount })
-            .ToList()
+            .ToList(),
+        CreatedByUserId = e.CreatedByUserId,
+        CreatedByName = e.CreatedBy.Name
     };
 
     private static SharedSettlementDto ToDto(SharedSettlement s) => new()
@@ -691,6 +698,8 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
         ToUserId = s.ToUserId,
         ToName = s.ToUser.Name,
         Amount = s.Amount,
-        Note = s.Note
+        Note = s.Note,
+        CreatedByUserId = s.CreatedByUserId,
+        CreatedByName = s.CreatedBy?.Name
     };
 }

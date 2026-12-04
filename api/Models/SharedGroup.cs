@@ -53,7 +53,9 @@ public class SharedExpense
     public SharedCategory? Category { get; set; }
     public required Guid PaidByUserId { get; set; }
     public User PaidBy { get; set; } = null!;
+    // Who recorded the expense. Editing it doesn't change the author.
     public required Guid CreatedByUserId { get; set; }
+    public User CreatedBy { get; set; } = null!;
     public ICollection<SharedExpenseSplit> Splits { get; set; } = [];
 }
 
@@ -82,4 +84,8 @@ public class SharedSettlement
     public User ToUser { get; set; } = null!;
     public required decimal Amount { get; set; }
     public string? Note { get; set; }
+    // Who recorded the payment, which may be a third member. Null for payments recorded
+    // before the author was stored.
+    public Guid? CreatedByUserId { get; set; }
+    public User? CreatedBy { get; set; }
 }
