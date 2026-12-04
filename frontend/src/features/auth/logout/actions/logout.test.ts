@@ -5,7 +5,7 @@ vi.mock("@/src/shared/lib/api", () => ({
   sessionCacheTag: (token: string) => `session:hash-of-${token.length}`,
 }));
 vi.mock("@/src/shared/lib/session", () => ({
-  session: { getAccessToken: vi.fn(), clear: vi.fn() },
+  session: { getAccessToken: vi.fn(), getRefreshToken: vi.fn(), clear: vi.fn() },
 }));
 vi.mock("next/cache", () => ({ updateTag: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -29,11 +29,15 @@ beforeEach(() => {
 describe("logoutAction", () => {
   it("revokes the token in the API, expires its cache, clears cookies and goes to login", async () => {
     vi.mocked(session.getAccessToken).mockResolvedValue("tok-1");
+    vi.mocked(session.getRefreshToken).mockResolvedValue("refresh-1");
     fetchMock.mockResolvedValue(null);
 
     await expect(logoutAction()).rejects.toThrow("NEXT_REDIRECT");
 
-    expect(fetchMock).toHaveBeenCalledWith("/auth/logout", { method: "POST" });
+    expect(fetchMock).toHaveBeenCalledWith("/auth/logout", {
+      method: "POST",
+      body: JSON.stringify({ refreshToken: "refresh-1" }),
+    });
     expect(updateTag).toHaveBeenCalledWith("session:hash-of-5");
     expect(session.clear).toHaveBeenCalled();
     expect(redirect).toHaveBeenCalledWith("/login");

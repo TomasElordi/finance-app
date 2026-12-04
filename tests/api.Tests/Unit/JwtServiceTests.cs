@@ -44,16 +44,26 @@ public class JwtServiceTests
     }
 
     [Fact]
-    public void GenerateTokens_AccessToken_HasJtiIatAnd24hLifetime()
+    public void GenerateTokens_WebAccessToken_HasJtiIatAnd15MinuteLifetime()
     {
         var before = DateTime.UtcNow.AddSeconds(-1);
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(CreateService().GenerateTokens(UserId, "Ana", "a@t.io").AccessToken);
 
         Assert.False(string.IsNullOrEmpty(jwt.Id));
         Assert.InRange(jwt.IssuedAt, before, DateTime.UtcNow.AddSeconds(1));
-        Assert.Equal(JwtService.AccessTokenLifetime.TotalSeconds, (jwt.ValidTo - jwt.ValidFrom).TotalSeconds, 1.0);
-        Assert.Equal(TimeSpan.FromHours(24), JwtService.AccessTokenLifetime);
+        Assert.Equal(TimeSpan.FromMinutes(15), JwtService.WebAccessTokenLifetime);
+        Assert.Equal(JwtService.WebAccessTokenLifetime.TotalSeconds, (jwt.ValidTo - jwt.ValidFrom).TotalSeconds, 1.0);
         Assert.Equal(SecurityAlgorithms.HmacSha256, jwt.Header.Alg);
+    }
+
+    [Fact]
+    public void GenerateTokens_McpAccessToken_HasOneHourLifetime()
+    {
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(
+            CreateService().GenerateTokens(UserId, "Ana", "a@t.io", clientId: "client-1").AccessToken);
+
+        Assert.Equal(TimeSpan.FromHours(1), JwtService.McpAccessTokenLifetime);
+        Assert.Equal(JwtService.McpAccessTokenLifetime.TotalSeconds, (jwt.ValidTo - jwt.ValidFrom).TotalSeconds, 1.0);
     }
 
     [Fact]

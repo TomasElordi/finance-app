@@ -45,8 +45,7 @@ export async function loginAction(
     if (!response.success) {
       return { status: "error", message: response.message, errors: {} };
     }
-    await session.setAccessToken(response.data.accessToken);
-    await session.setUserName(response.data.user.name);
+    await session.setTokens(response.data);
   } catch (error) {
     console.log("error", error);
     return { status: "error", message: "Error de conexión", errors: {} };

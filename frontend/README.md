@@ -18,7 +18,6 @@ API_URL=http://localhost:5082
 | Variable | Obligatoria | Para qué |
 | --- | --- | --- |
 | `API_URL` | Sí | URL base de la API. Solo se usa del lado del servidor. |
-| `ACCESS_TOKEN_MAX_AGE` | No | Duración en segundos de la cookie de sesión. Por defecto, 86400 (24 h). |
 
 ## Correr en local
 

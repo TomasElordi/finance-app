@@ -15,4 +15,8 @@ public class User
     // "Disconnect MCP clients": access tokens issued to OAuth clients at or before this
     // moment are rejected, and their refresh tokens are deleted.
     public DateTime? McpTokensRevokedAt { get; set; }
+
+    // "Close all sessions" and password changes: web access tokens issued at or before this
+    // moment are rejected, and the web refresh tokens are deleted.
+    public DateTime? WebTokensRevokedAt { get; set; }
 }

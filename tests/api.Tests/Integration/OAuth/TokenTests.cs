@@ -31,7 +31,7 @@ public class TokenTests(ApiFactory api)
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
         var tokens = await response.ReadTokens();
         Assert.Equal("Bearer", tokens.TokenType);
-        Assert.Equal(86400, tokens.ExpiresIn);
+        Assert.Equal(3600, tokens.ExpiresIn);
         Assert.False(string.IsNullOrEmpty(tokens.RefreshToken));
         Assert.Equal(HttpStatusCode.OK, await api.McpStatusWithToken(tokens.AccessToken));
     }

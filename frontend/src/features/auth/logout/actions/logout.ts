@@ -11,8 +11,13 @@ export async function logoutAction() {
   if (token) {
     // Revoke the token in the API, so a copy of it stops working too, and drop the
     // data cached with it. A failure here still logs the user out locally.
+    // The refresh token goes too, so this session can't be renewed; other devices stay signed in.
+    const refreshToken = await session.getRefreshToken();
     try {
-      await serverFetch("/auth/logout", { method: "POST" });
+      await serverFetch("/auth/logout", {
+        method: "POST",
+        body: JSON.stringify({ refreshToken }),
+      });
     } catch (error) {
       console.log("logout: API revoke failed", error);
     }

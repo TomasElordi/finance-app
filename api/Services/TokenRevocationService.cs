@@ -30,12 +30,11 @@ public class TokenRevocationService(AppDbContext db) : ITokenRevocationService
     {
         if (await db.RevokedTokens.AnyAsync(r => r.Jti == token.Jti))
             return true;
-        if (token.ClientId is null)
-            return false;
 
+        var mcp = token.ClientId is not null;
         var revokedAt = await db.Users
             .Where(u => u.Id == userId)
-            .Select(u => u.McpTokensRevokedAt)
+            .Select(u => mcp ? u.McpTokensRevokedAt : u.WebTokensRevokedAt)
             .FirstOrDefaultAsync();
         // iat has second precision, so compare at that precision.
         return revokedAt is { } at && token.IssuedAt <= at;
@@ -49,6 +48,19 @@ public class TokenRevocationService(AppDbContext db) : ITokenRevocationService
             return;
         db.RevokedTokens.Add(new RevokedToken { Id = Guid.NewGuid(), Jti = token.Jti, ExpiresAt = token.ExpiresAt });
         await db.SaveChangesAsync();
+    }
+
+    // "Close all sessions": every web access token issued so far stops working (this
+    // session's too) and no web refresh token can renew them. MCP clients are left alone.
+    public async Task RevokeWebSessionsAsync(Guid userId)
+    {
+        // Refresh tokens go first: a refresh that commits before this delete gets its new
+        // refresh token deleted here, and its access token is older than the timestamp below.
+        // One that commits after it fails, because its old token is already gone.
+        await db.RefreshToken.Where(r => r.UserId == userId).ExecuteDeleteAsync();
+        var now = DateTime.UtcNow;
+        await db.Users.Where(u => u.Id == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.WebTokensRevokedAt, now));
     }
 
     public async Task<int> RevokeMcpClientsAsync(Guid userId)
@@ -71,6 +83,7 @@ public interface ITokenRevocationService
 {
     Task<bool> IsRevokedAsync(Guid userId, AccessTokenInfo token);
     Task RevokeAsync(AccessTokenInfo token);
+    Task RevokeWebSessionsAsync(Guid userId);
     // Returns how many clients had an active connection.
     Task<int> RevokeMcpClientsAsync(Guid userId);
 }

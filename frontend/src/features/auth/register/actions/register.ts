@@ -56,8 +56,7 @@ export async function registerAction(
     }
 
     // Same session cookies as login.
-    await session.setAccessToken(response.data.accessToken);
-    await session.setUserName(response.data.user.name);
+    await session.setTokens(response.data);
   } catch (error) {
     console.log("error", error);
     return { status: "error", message: "Error de conexión", errors: {} };

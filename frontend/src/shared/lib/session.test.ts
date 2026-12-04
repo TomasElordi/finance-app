@@ -37,50 +37,34 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("session cookies", () => {
-  it("stores the access token as an httpOnly, lax cookie that lives ACCESS_TOKEN_MAX_AGE", async () => {
-    vi.stubEnv("ACCESS_TOKEN_MAX_AGE", "3600");
-    const session = await loadSession();
-    await session.setAccessToken("tok");
-    expect(store.set).toHaveBeenCalledWith("accessToken", "tok", {
-      httpOnly: true,
-      secure: false,
-      sameSite: "lax",
-      maxAge: 3600,
-    });
-    await expect(session.getAccessToken()).resolves.toBe("tok");
-  });
+const auth = {
+  accessToken: "tok",
+  refreshToken: "refresh",
+  user: { id: "u1", name: "Ana", email: "ana@example.com" },
+};
 
-  it("defaults the max age to one day", async () => {
-    vi.stubEnv("ACCESS_TOKEN_MAX_AGE", "");
+describe("session cookies", () => {
+  it("stores access token, refresh token and name as httpOnly, lax cookies that live 30 days", async () => {
     const session = await loadSession();
-    await session.setAccessToken("tok");
-    expect(store.set.mock.calls[0][2]).toMatchObject({ maxAge: 86400 });
+    await session.setTokens(auth);
+    const options = { httpOnly: true, secure: false, sameSite: "lax", maxAge: 60 * 60 * 24 * 30 };
+    expect(store.set).toHaveBeenCalledWith("accessToken", "tok", options);
+    expect(store.set).toHaveBeenCalledWith("refreshToken", "refresh", options);
+    expect(store.set).toHaveBeenCalledWith("userName", "Ana", options);
+    await expect(session.getAccessToken()).resolves.toBe("tok");
+    await expect(session.getRefreshToken()).resolves.toBe("refresh");
+    await expect(session.getUserName()).resolves.toBe("Ana");
   });
 
   it("marks cookies as secure in production", async () => {
     vi.stubEnv("NODE_ENV", "production");
     const session = await loadSession();
-    await session.setAccessToken("tok");
-    await session.setUserName("Ana");
+    await session.setTokens(auth);
+    expect(store.set).toHaveBeenCalledTimes(3);
     for (const call of store.set.mock.calls) {
       expect(call[2]).toMatchObject({ secure: true, httpOnly: true, sameSite: "lax" });
     }
-  });
-
-  it("keeps the refresh token 30 times longer than the access token", async () => {
-    vi.stubEnv("ACCESS_TOKEN_MAX_AGE", "100");
-    const session = await loadSession();
-    await session.setRefreshToken("refresh");
-    expect(store.set).toHaveBeenCalledWith("refreshToken", "refresh", expect.objectContaining({ maxAge: 3000 }));
-    await expect(session.getRefreshToken()).resolves.toBe("refresh");
-  });
-
-  it("stores and reads the user name", async () => {
-    const session = await loadSession();
-    await session.setUserName("Ana");
-    expect(store.set).toHaveBeenCalledWith("userName", "Ana", expect.objectContaining({ httpOnly: true }));
-    await expect(session.getUserName()).resolves.toBe("Ana");
+    vi.unstubAllEnvs();
   });
 
   it("returns null for missing cookies", async () => {
@@ -92,9 +76,7 @@ describe("session cookies", () => {
 
   it("clear() deletes every session cookie", async () => {
     const session = await loadSession();
-    await session.setAccessToken("a");
-    await session.setRefreshToken("r");
-    await session.setUserName("n");
+    await session.setTokens(auth);
     await session.clear();
     expect(store.delete.mock.calls.map(([name]) => name).sort()).toEqual([
       "accessToken",

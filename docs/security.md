@@ -18,6 +18,8 @@ El repo es público. Todo lo que se commitea queda en el historial para siempre.
 
 - Todo controller con datos de usuario lleva `[Authorize]`. Los endpoints anónimos (login, registro, OAuth, well-known) son excepciones explícitas.
 - Los access tokens son JWT con `jti`, que se valida contra la tabla de revocados en cada request (`Program.cs`, `OnTokenValidated`). Los refresh tokens se guardan solo como hash SHA-256 y rotan en cada uso.
+- Los access tokens web duran 15 minutos y los de MCP, 1 hora (`JwtService`). El proxy del frontend renueva el web con el refresh token, que vive en una cookie httpOnly, cuando le quedan menos de 5 minutos.
+- "Cerrar todas las sesiones" (`POST /api/auth/sessions/revoke`) y el cambio de contraseña (`POST /api/auth/password`) marcan `User.WebTokensRevokedAt`: se rechaza todo token web emitido hasta ese segundo y se borran los refresh tokens. El cambio de contraseña además desconecta los clientes MCP (`McpTokensRevokedAt`) y pide la contraseña actual con el mismo bloqueo por intentos que el login.
 - **Toda consulta filtra por usuario o membresía.** Un id ajeno se responde como inexistente (404). Los ids que vienen en el body también se validan: una cuenta usada en un asiento, una persona en un card item, un miembro en un split.
 - Login: el mismo mensaje para un email inexistente y para una contraseña incorrecta, y bloqueo después de N fallos.
 - OAuth/MCP:

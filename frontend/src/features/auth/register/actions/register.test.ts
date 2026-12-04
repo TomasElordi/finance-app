@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/src/shared/lib/api", () => ({ serverFetch: vi.fn() }));
 vi.mock("@/src/shared/lib/session", () => ({
-  session: { setAccessToken: vi.fn(), setUserName: vi.fn() },
+  session: { setTokens: vi.fn() },
 }));
 vi.mock("next/navigation", () => ({
   RedirectType: { push: "push", replace: "replace" },
@@ -22,7 +22,7 @@ const valid = { name: "Ana", email: "ana@example.com", password: "secret1", conf
 const authOk = {
   success: true,
   message: "",
-  data: { accessToken: "tok", user: { id: "u1", name: "Ana", email: "ana@example.com" } },
+  data: { accessToken: "tok", refreshToken: "refresh", user: { id: "u1", name: "Ana", email: "ana@example.com" } },
 };
 
 function form(values: Record<string, string>) {
@@ -46,8 +46,7 @@ describe("registerAction", () => {
       auth: false,
       body: JSON.stringify(valid),
     });
-    expect(session.setAccessToken).toHaveBeenCalledWith("tok");
-    expect(session.setUserName).toHaveBeenCalledWith("Ana");
+    expect(session.setTokens).toHaveBeenCalledWith(authOk.data);
     expect(redirect).toHaveBeenCalledWith("/budget", "replace");
   });
 
@@ -77,7 +76,7 @@ describe("registerAction", () => {
   it("returns the API message when registration fails", async () => {
     fetchMock.mockResolvedValue({ success: false, message: "Email en uso", data: null });
     expect(await registerAction(idle, form(valid))).toEqual({ status: "error", message: "Email en uso", errors: {} });
-    expect(session.setAccessToken).not.toHaveBeenCalled();
+    expect(session.setTokens).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
   });
 

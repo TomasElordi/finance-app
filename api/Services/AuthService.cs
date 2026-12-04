@@ -10,7 +10,7 @@ using System.Text;
 
 namespace api.Services;
 
-public class AuthService(AppDbContext db, IJwtService jwtService) : IAuthService
+public class AuthService(AppDbContext db, IJwtService jwtService, ITokenRevocationService revocation) : IAuthService
 {
     public async Task<AuthResponseDto> RegisterAsync(RegisterRequestDto dto)
     {
@@ -158,10 +158,35 @@ public class AuthService(AppDbContext db, IJwtService jwtService) : IAuthService
         return db.LoginFailures.Where(f => f.Email == key).ExecuteDeleteAsync();
     }
 
-    public async Task LogoutAsync(Guid userId)
+    // Ends this session's refresh token only: other devices stay signed in. A token of
+    // another user, or one already used, is ignored. Expired tokens of the user go too.
+    public async Task LogoutAsync(Guid userId, string? refreshToken)
     {
-        var tokens = await db.RefreshToken.Where(r => r.UserId == userId).ToListAsync();
-        db.RefreshToken.RemoveRange(tokens);
+        var now = DateTime.UtcNow;
+        var hash = string.IsNullOrEmpty(refreshToken) ? null : HashToken(refreshToken);
+        await db.RefreshToken
+            .Where(r => r.UserId == userId && (r.Token == hash || r.ExpirationDate < now))
+            .ExecuteDeleteAsync();
+    }
+
+    public const string WrongCurrentPasswordMessage = "La contraseña actual es incorrecta.";
+
+    // Asks for the current password (with the same per-account lockout as the login), then
+    // closes every session: web and MCP. The user signs in again with the new password.
+    public async Task ChangePasswordAsync(Guid userId, ChangePasswordRequestDto dto)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId)
+            ?? throw new NotFoundException("User not found.");
+
+        if (dto.NewPassword == dto.CurrentPassword)
+            throw new ValidationException("La contraseña nueva tiene que ser distinta de la actual.");
+        if (await ValidateCredentialsAsync(user.Email, dto.CurrentPassword) is null)
+            throw new ValidationException(WrongCurrentPasswordMessage);
+
+        user.Password = new PasswordHasher<string>().HashPassword(null!, dto.NewPassword);
         await db.SaveChangesAsync();
+
+        await revocation.RevokeWebSessionsAsync(userId);
+        await revocation.RevokeMcpClientsAsync(userId);
     }
 }

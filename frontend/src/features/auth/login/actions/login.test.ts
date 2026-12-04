@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/src/shared/lib/api", () => ({ serverFetch: vi.fn() }));
 vi.mock("@/src/shared/lib/session", () => ({
-  session: { setAccessToken: vi.fn(), setUserName: vi.fn() },
+  session: { setTokens: vi.fn() },
 }));
 vi.mock("next/navigation", () => ({
   RedirectType: { push: "push", replace: "replace" },
@@ -22,7 +22,7 @@ const PASSWORD = "s3cret-password";
 const authOk = {
   success: true,
   message: "",
-  data: { accessToken: "tok", user: { id: "u1", name: "Ana", email: "ana@example.com" } },
+  data: { accessToken: "tok", refreshToken: "refresh", user: { id: "u1", name: "Ana", email: "ana@example.com" } },
 };
 
 function form(values: Record<string, string>) {
@@ -49,8 +49,7 @@ describe("loginAction", () => {
       auth: false,
       body: JSON.stringify(credentials),
     });
-    expect(session.setAccessToken).toHaveBeenCalledWith("tok");
-    expect(session.setUserName).toHaveBeenCalledWith("Ana");
+    expect(session.setTokens).toHaveBeenCalledWith(authOk.data);
     expect(redirect).toHaveBeenCalledWith("/home", "replace");
   });
 
@@ -86,7 +85,7 @@ describe("loginAction", () => {
       message: "Credenciales inválidas",
       errors: {},
     });
-    expect(session.setAccessToken).not.toHaveBeenCalled();
+    expect(session.setTokens).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
   });
 

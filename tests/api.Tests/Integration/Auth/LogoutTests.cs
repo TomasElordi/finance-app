@@ -37,18 +37,57 @@ public class LogoutTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task Logout_RevokesAllWebRefreshTokensOfUser()
+    public async Task Logout_WithRefreshToken_RevokesOnlyThatSessionsRefreshToken()
     {
         var user = await api.CreateUserAsync();
         var otherSession = await (await api.CreateClient().PostJson("/api/auth/login",
             new { user.Email, user.Password })).ReadData<AuthResponseDto>();
 
-        await user.Client.PostAsync("/api/auth/logout", null);
+        var response = await user.Client.PostJson("/api/auth/logout", new { user.RefreshToken });
 
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Refresh(user.RefreshToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Refresh(otherSession.RefreshToken)).StatusCode);
-        await using var db = api.CreateDbContext();
-        Assert.False(await db.RefreshToken.AnyAsync(r => r.UserId == user.Id));
+        Assert.Equal(HttpStatusCode.OK, (await Refresh(otherSession.RefreshToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_WithoutBody_KeepsRefreshTokens()
+    {
+        var user = await api.CreateUserAsync();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await user.Client.PostAsync("/api/auth/logout", null)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await Refresh(user.RefreshToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_WithRefreshTokenOfAnotherUser_LeavesItAlone()
+    {
+        var user = await api.CreateUserAsync();
+        var other = await api.CreateUserAsync();
+
+        await user.Client.PostJson("/api/auth/logout", new { other.RefreshToken });
+
+        Assert.Equal(HttpStatusCode.OK, (await Refresh(other.RefreshToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_DeletesExpiredRefreshTokensOfUser()
+    {
+        var user = await api.CreateUserAsync();
+        await using (var db = api.CreateDbContext())
+        {
+            db.RefreshToken.Add(new api.Models.RefreshToken
+            {
+                Id = Guid.NewGuid(), UserId = user.Id, Token = "expired-hash", ExpirationDate = DateTime.UtcNow.AddDays(-1),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await user.Client.PostJson("/api/auth/logout", new { user.RefreshToken });
+
+        await using var check = api.CreateDbContext();
+        Assert.False(await check.RefreshToken.AnyAsync(r => r.UserId == user.Id));
     }
 
     [Fact]

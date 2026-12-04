@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./envs", () => ({ apiBaseUrl: "https://api.test", accessTokenMaxAge: 86400 }));
+vi.mock("./envs", () => ({ apiBaseUrl: "https://api.test" }));
 vi.mock("./session", () => ({ session: { getAccessToken: vi.fn() } }));
 vi.mock("next/cache", () => ({ cacheTag: vi.fn() }));
 

@@ -1136,6 +1136,10 @@ namespace api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("password");
 
+                    b.Property<DateTime?>("WebTokensRevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("web_tokens_revoked_at");
+
                     b.HasKey("Id")
                         .HasName("pk_users");
 

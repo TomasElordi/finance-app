@@ -11,7 +11,14 @@ public class JwtService : IJwtService
 {
     // Claim on access tokens issued to OAuth (MCP) clients.
     public const string ClientIdClaim = "client_id";
-    public static readonly TimeSpan AccessTokenLifetime = TimeSpan.FromHours(24);
+    // Web tokens are short-lived: the frontend renews them with the refresh token (kept in an
+    // httpOnly cookie) a few minutes before they expire. MCP clients refresh on their own and
+    // follow the usual OAuth lifetime.
+    public static readonly TimeSpan WebAccessTokenLifetime = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan McpAccessTokenLifetime = TimeSpan.FromHours(1);
+
+    public static TimeSpan AccessTokenLifetime(string? clientId) =>
+        clientId is null ? WebAccessTokenLifetime : McpAccessTokenLifetime;
 
     private readonly IConfiguration _configuration;
 
@@ -44,7 +51,7 @@ public class JwtService : IJwtService
             audience: clientId is null ? TokenAudiences.Web(_configuration) : TokenAudiences.Mcp(_configuration),
             claims: claims,
             notBefore: now,
-            expires: now.Add(AccessTokenLifetime),
+            expires: now.Add(AccessTokenLifetime(clientId)),
             signingCredentials: credentials
         );
 
