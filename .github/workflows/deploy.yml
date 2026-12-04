@@ -7,6 +7,15 @@ on:
       - "api/**"
       - "tests/**"
       - ".github/workflows/deploy.yml"
+  # Manual run: to roll out a rotated secret without touching code.
+  workflow_dispatch:
+  # Monthly redeploy: the .NET runtime ships inside the build (--self-contained), so
+  # runtime security patches only reach production with a new build.
+  schedule:
+    - cron: "17 9 1 * *"
+
+# Nothing by default; the job asks only for what it needs.
+permissions: {}
 
 # Two pushes in a row never migrate or deploy at the same time.
 concurrency:
@@ -15,14 +24,19 @@ concurrency:
 
 jobs:
   deploy:
+    # The AWS role only trusts tokens from main; this just fails earlier and clearer.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # OIDC token, exchanged for short-lived AWS credentials
     defaults:
       run:
         working-directory: api
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
 
@@ -31,12 +45,14 @@ jobs:
       - name: Test
         run: dotnet test ../tests/api.Tests
 
-      - uses: aws-actions/setup-sam@v3
+      - uses: aws-actions/setup-sam@341eee193f458fa5aae5d52c94b0c5cf3a1c5a52 # v3
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      # GitHub OIDC: no long-lived AWS keys. The role (infra/github-deploy-roles.yaml) only
+      # trusts this repository's main branch.
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: finance-app-deploy-${{ github.run_id }}
           aws-region: us-east-1
 
       - name: sam build
@@ -74,18 +90,35 @@ jobs:
             echo "url=https://${API_ID}.execute-api.us-east-1.amazonaws.com" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: sam deploy
+      # The Lambda reads its secrets from SSM Parameter Store at startup (template.yaml), not
+      # from environment variables. GitHub secrets stay the source of truth: written on every
+      # deploy, so rotating one is "update the GitHub secret, run this workflow".
+      - name: Store secrets in SSM
         env:
           POSTGRES_APP_PASSWORD: ${{ secrets.POSTGRES_APP_PASSWORD }}
           JWT_KEY: ${{ secrets.JWT_KEY }}
-          # Optional: shared with the frontend (CLIENT_IP_FORWARD_SECRET in Vercel), hex only.
+          # Optional: shared with the frontend (CLIENT_IP_FORWARD_SECRET in Vercel).
           CLIENT_IP_FORWARD_SECRET: ${{ secrets.CLIENT_IP_FORWARD_SECRET }}
+        run: |
+          aws ssm put-parameter --name /finance-app/POSTGRES_PASSWORD --type SecureString --overwrite --value="${POSTGRES_APP_PASSWORD}" >/dev/null
+          aws ssm put-parameter --name /finance-app/Jwt/Key --type SecureString --overwrite --value="${JWT_KEY}" >/dev/null
+          if [ -n "${CLIENT_IP_FORWARD_SECRET}" ]; then
+            aws ssm put-parameter --name /finance-app/ClientIp/ForwardSecret --type SecureString --overwrite --value="${CLIENT_IP_FORWARD_SECRET}" >/dev/null
+          fi
+
+      # CloudFormation runs with its own execution role (--role-arn), so the GitHub role
+      # itself can't create or change IAM, Lambda or API Gateway resources.
+      - name: sam deploy
+        env:
+          CFN_EXEC_ROLE_ARN: ${{ secrets.AWS_CFN_EXEC_ROLE_ARN }}
           OAUTH_ISSUER: ${{ steps.issuer.outputs.url }}
+          DEPLOY_ID: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           sam deploy \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
-            --parameter-overrides "SupabaseProjectRef=lvkfyupzdkjxrisgapti JwtIssuer=finance-api JwtAudience=finance-app PostgresAppPassword=${POSTGRES_APP_PASSWORD} JwtKey=${JWT_KEY}${OAUTH_ISSUER:+ OAuthIssuer=${OAUTH_ISSUER}}${CLIENT_IP_FORWARD_SECRET:+ ClientIpForwardSecret=${CLIENT_IP_FORWARD_SECRET}}"
+            --role-arn "${CFN_EXEC_ROLE_ARN}" \
+            --parameter-overrides "SupabaseProjectRef=lvkfyupzdkjxrisgapti JwtIssuer=finance-api JwtAudience=finance-app DeployId=${DEPLOY_ID}${OAUTH_ISSUER:+ OAuthIssuer=${OAUTH_ISSUER}}"
 
       # Old deploy zips pile up in the SAM bucket; keep only the deployed one.
       # A failed cleanup shouldn't mark the deploy as failed.

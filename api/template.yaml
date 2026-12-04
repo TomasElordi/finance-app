@@ -13,12 +13,15 @@ Globals:
         # Least-privilege role (api/Database/app-role.sql): rows only, no DDL. Migrations
         # run in the deploy workflow with another role, never from the Lambda.
         POSTGRES_USER: !Sub "${PostgresAppUser}.${SupabaseProjectRef}"
-        POSTGRES_PASSWORD: !Ref PostgresAppPassword
-        Jwt__Key: !Ref JwtKey
+        # Secrets (POSTGRES_PASSWORD, Jwt/Key) aren't here: the app reads them at startup from
+        # SSM Parameter Store (SecureString) under this path, so they never show up in the
+        # function's configuration. The deploy workflow writes them from GitHub secrets.
+        SSM_PARAMETER_PATH: !Ref SsmParameterPath
+        # Changes on every deploy so all instances restart and read the secrets again (rotation).
+        DEPLOY_ID: !Ref DeployId
         Jwt__Issuer: !Ref JwtIssuer
         Jwt__Audience: !Ref JwtAudience
         OAuth__Issuer: !Ref OAuthIssuer
-        ClientIp__ForwardSecret: !Ref ClientIpForwardSecret
         ASPNETCORE_ENVIRONMENT: Production
         DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
   # Cap on the whole API (all clients together, not per IP): stops a flood from running
@@ -36,13 +39,14 @@ Parameters:
     Type: String
     Default: finance_app
     Description: "Rol de la app en Supabase (api/Database/app-role.sql)"
-  PostgresAppPassword:
+  SsmParameterPath:
     Type: String
-    NoEcho: true
-    Description: "Contraseña del rol de la app"
-  JwtKey:
+    Default: /finance-app
+    AllowedPattern: "^/[A-Za-z0-9_.-]+$"
+    Description: "Path de SSM Parameter Store con los secretos de la app (SecureString)"
+  DeployId:
     Type: String
-    NoEcho: true
+    Default: manual
   JwtIssuer:
     Type: String
   JwtAudience:
@@ -52,12 +56,6 @@ Parameters:
     Default: ""
     Description: "Public origin of the API (https://<id>.execute-api.<region>.amazonaws.com). Empty: derived from each request."
 
-  ClientIpForwardSecret:
-    Type: String
-    NoEcho: true
-    Default: ""
-    Description: "Shared with the frontend: lets it pass on the visitor's address (X-Client-Ip). Empty: per-address limits on web login and registration stay off."
-
 Resources:
   FinanceApi:
     Type: AWS::Serverless::Function
@@ -65,6 +63,13 @@ Resources:
       Handler: bootstrap
       Runtime: provided.al2023
       CodeUri: ./
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParametersByPath
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterPath}"
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterPath}/*"
       Events:
         ProxyResource:
           Type: HttpApi

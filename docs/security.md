@@ -5,7 +5,9 @@ El repo es público. Todo lo que se commitea queda en el historial para siempre.
 ## Secretos
 
 - Nunca commitees `.env`, `appsettings.Development.json`, claves, connection strings ni tokens. Si alguno se filtra, **rotalo**: borrarlo del archivo no alcanza.
-- En producción, los secretos llegan como secrets de GitHub → parámetros `NoEcho` de SAM → variables de entorno del Lambda. `appsettings.json` solo tiene placeholders vacíos.
+- En producción, los secretos de la app (`POSTGRES_APP_PASSWORD`, `JWT_KEY`) son secrets de GitHub. El deploy los escribe en SSM Parameter Store como `SecureString` (`/finance-app/...`) y la Lambda los lee al arrancar (`SSM_PARAMETER_PATH`). **Nunca** van en variables de entorno ni en parámetros de la plantilla. `appsettings.json` solo tiene placeholders vacíos.
+- Para rotar un secreto: actualizarlo en GitHub y correr a mano el workflow **Deploy API** (`workflow_dispatch`). Cada deploy reinicia todas las instancias de la Lambda.
+- CI/CD: el deploy entra a AWS con OIDC (sin claves de larga duración), con un rol que solo confía en `main` (`infra/github-deploy-roles.yaml`). Las actions van fijadas por SHA (Dependabot las actualiza) y cada workflow declara sus `permissions`.
 - Los tests usan su propia DB (Docker) y su propia clave JWT. Ningún test puede depender del `.env` local.
 
 ## Base de datos
@@ -26,6 +28,8 @@ El repo es público. Todo lo que se commitea queda en el historial para siempre.
   - PKCE es obligatorio.
   - Los codes son de un solo uso y duran 5 minutos.
   - Los clientes se pueden revocar desde la app.
+  - Registro dinámico (`/oauth/register`): body de hasta 16 KB (`[MaxRequestBodySize]`, mira `Content-Length` porque bajo Lambda `[RequestSizeLimit]` no aplica), hasta 5 `redirect_uris` de hasta 2.048 caracteres, y el error no repite la URI rechazada. Al `client_name` se le sacan los caracteres de control y de formato antes de guardarlo o loguearlo.
+  - `OAuthClient.LastUsedAt` se actualiza al emitir un code o tokens. Cada registro borra los clientes que nunca se usaron y tienen más de un día, y los que no se usan hace más de 90 días (la vida del refresh token); el borrado arrastra sus codes y tokens.
   - Los access tokens de OAuth tienen como audiencia el recurso MCP (`{OAuth:Issuer}/mcp`) y llevan `client_id`; los de la web, `Jwt:Audience` y sin `client_id`. `/mcp` solo acepta los primeros y la API REST solo los segundos (`TokenAudiences`, dos esquemas en `Program.cs`).
   - El parámetro `resource` (RFC 8707), si viene, tiene que ser el endpoint MCP; si no, `invalid_target`.
 - Grupos compartidos: el código de invitación vence a los 7 días y se puede regenerar (el anterior deja de servir). Solo quien administra el grupo puede quitar miembros, y solo con saldo en cero; al quitar a alguien se regenera el código. `join` tiene rate limiting.
