@@ -369,4 +369,119 @@ public class InvestmentMcpTests(ApiFactory api)
         Assert.Equal("KP", updated.MarketSymbol);
         Assert.Equal(group.Id, updated.GroupId);
     }
+    // ---- Deleting trades and income ----
+
+    [Fact]
+    public async Task ToolsList_DeleteToolsAreMarkedDestructive()
+    {
+        var user = await api.CreateUserAsync();
+        var mcp = await api.CreateMcpClientAsync(user);
+        var session = await McpInitializeAsync(mcp);
+
+        var list = await McpCallAsync(mcp, session, "tools/list", new { }, 2);
+
+        var tools = list["result"]!["tools"]!.AsArray().Select(t => t!).ToList();
+        foreach (var name in new[] { "delete_investment_trade", "delete_investment_income" })
+        {
+            var tool = tools.Single(t => t["name"]!.GetValue<string>() == name);
+            Assert.True(tool["annotations"]!["destructiveHint"]!.GetValue<bool>());
+        }
+    }
+
+    [Fact]
+    public async Task DeleteInvestmentTrade_RecalculatesTheHoldingFromTheRemainingTrades()
+    {
+        var user = await api.CreateUserAsync();
+        var (_, holding) = await user.CreateGroupAndHoldingAsync(usdRate: 1000);
+        await user.TradeAsync(holding.Id, "Buy", 2, 1000);
+        await user.TradeAsync(holding.Id, "Buy", 2, 3000);
+        var (tools, db) = ToolsFor(user.Id);
+        await using var _ = db;
+        var activity = Assert.IsType<InvestmentActivityDto>(await tools.ListInvestmentActivity(holding.Ticker));
+        var expensive = activity.Trades.Single(t => t.PriceArs == 3000);
+
+        var updated = Assert.IsType<InvestmentHoldingDto>(await tools.DeleteInvestmentTrade(expensive.Id));
+
+        Assert.Equal(holding.Id, updated.Id);
+        Assert.Equal(2m, updated.Quantity);
+        Assert.Equal(1m, updated.AverageCostUsd);
+        var remaining = Assert.Single((await user.GetActivityAsync(holding.Id)).Trades);
+        Assert.Equal(1000m, remaining.PriceArs);
+    }
+
+    [Fact]
+    public async Task DeleteInvestmentTrade_BuyNeededByALaterSell_ReturnsValidationErrorAndKeepsIt()
+    {
+        var user = await api.CreateUserAsync();
+        var (_, holding) = await user.CreateGroupAndHoldingAsync(usdRate: 1000);
+        await user.TradeAsync(holding.Id, "Buy", 2, 1000);
+        await user.TradeAsync(holding.Id, "Sell", 1, 1500);
+        var buy = (await user.GetActivityAsync(holding.Id)).Trades.Single(t => t.Type == InvestmentTradeType.Buy);
+        var (tools, db) = ToolsFor(user.Id);
+        await using var _ = db;
+
+        var result = await tools.DeleteInvestmentTrade(buy.Id);
+
+        Assert.StartsWith("Validation error", Assert.IsType<string>(result));
+        Assert.Equal(2, (await user.GetActivityAsync(holding.Id)).Trades.Count);
+        Assert.Equal(1m, (await user.GetPortfolioAsync()).Groups.Single().Holdings.Single().Quantity);
+    }
+
+    [Fact]
+    public async Task DeleteInvestmentIncome_StopsCountingTowardTheReturn()
+    {
+        var user = await api.CreateUserAsync();
+        var (_, holding) = await user.CreateGroupAndHoldingAsync();
+        await user.PostIncomeAsync(holding.Id, 5, type: "Coupon");
+        await user.PostIncomeAsync(holding.Id, 2, type: "Dividend");
+        var (tools, db) = ToolsFor(user.Id);
+        await using var _ = db;
+        var activity = Assert.IsType<InvestmentActivityDto>(await tools.ListInvestmentActivity(holding.Ticker));
+        var coupon = activity.Incomes.Single(i => i.Type == InvestmentIncomeType.Coupon);
+
+        var updated = Assert.IsType<InvestmentHoldingDto>(await tools.DeleteInvestmentIncome(coupon.Id));
+
+        Assert.Equal(2m, updated.IncomeUsd);
+        var remaining = Assert.Single((await user.GetActivityAsync(holding.Id)).Incomes);
+        Assert.Equal(InvestmentIncomeType.Dividend, remaining.Type);
+    }
+
+    [Fact]
+    public async Task DeleteInvestmentTradeAndIncome_UnknownId_ReturnNotFound()
+    {
+        var user = await api.CreateUserAsync();
+        var (tools, db) = ToolsFor(user.Id);
+        await using var _ = db;
+
+        AssertNotFound(await tools.DeleteInvestmentTrade(Guid.NewGuid()));
+        AssertNotFound(await tools.DeleteInvestmentIncome(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task DeleteInvestmentTrade_OtherUsersTrade_ReturnsNotFound()
+    {
+        var (owner, holding) = await CreateOwnerAsync();
+        var trade = (await owner.GetActivityAsync(holding.Id)).Trades.Single();
+        var intruder = await api.CreateUserAsync();
+        var (tools, db) = ToolsFor(intruder.Id);
+        await using var _ = db;
+
+        AssertNotFound(await tools.DeleteInvestmentTrade(trade.Id));
+        await AssertOwnerUntouchedAsync(owner);
+    }
+
+    [Fact]
+    public async Task DeleteInvestmentIncome_OtherUsersIncome_ReturnsNotFound()
+    {
+        var (owner, holding) = await CreateOwnerAsync();
+        await owner.PostIncomeAsync(holding.Id, 3);
+        var income = (await owner.GetActivityAsync(holding.Id)).Incomes.Single();
+        var intruder = await api.CreateUserAsync();
+        var (tools, db) = ToolsFor(intruder.Id);
+        await using var _ = db;
+
+        AssertNotFound(await tools.DeleteInvestmentIncome(income.Id));
+        Assert.Single((await owner.GetActivityAsync(holding.Id)).Incomes);
+        Assert.Equal(3m, (await owner.GetPortfolioAsync()).IncomeUsd);
+    }
 }

@@ -10,8 +10,9 @@ using static api.Mcp.McpErrors;
 namespace api.Mcp;
 
 // Investments portfolio (inversiones). Holdings and groups are addressed by ticker and name,
-// which is what the user says, not by id. Deleting (holdings, groups, trades, income) is left
-// to the web UI on purpose. Fetching quotes needs the user's IOL password, so it is web-only too.
+// which is what the user says, not by id. Trades and income can be deleted (by id, from
+// list_investment_activity) to fix a mistake; deleting holdings and groups is left to the web UI
+// on purpose. Fetching quotes needs the user's IOL password, so it is web-only too.
 [McpServerToolType]
 public class InvestmentTools(IInvestmentService service, IHttpContextAccessor httpContextAccessor, TimeProvider clock)
 {
@@ -139,7 +140,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
     [McpServerTool(Name = "record_trade")]
     [Description("""
         Registers a buy or a sell of a holding. Quantity and PPC are recalculated from all trades: buys average the PPC in USD (fees included), sells keep the PPC and book a realized gain.
-        Prices are in ARS with the dollar rate of the trade day. Confirm the numbers with the user before registering if they weren't explicit. Mistakes are fixed by deleting the trade in the web app.
+        Prices are in ARS with the dollar rate of the trade day. Confirm the numbers with the user before registering if they weren't explicit. Mistakes are fixed with delete_investment_trade and registering it again.
         """)]
     public Task<object> RecordTrade(
         [Description("Ticker of an existing holding")] string ticker,
@@ -169,7 +170,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
     [McpServerTool(Name = "record_income")]
     [Description("""
         Registers cash a holding paid: a bond coupon or amortization, or a dividend. It counts toward the total return (unrealized gain + realized gains + income).
-        Mistakes are fixed by deleting it in the web app.
+        Mistakes are fixed with delete_investment_income and registering it again.
         """)]
     public Task<object> RecordIncome(
         [Description("Ticker of an existing holding")] string ticker,
@@ -195,7 +196,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
         });
 
     [McpServerTool(Name = "list_investment_activity", ReadOnly = true)]
-    [Description("Trades (buys, sells, and the initial position loaded before trades existed) and income (coupons, dividends, amortizations) of one holding or of the whole portfolio, newest first.")]
+    [Description("Trades (buys, sells, and the initial position loaded before trades existed) and income (coupons, dividends, amortizations) of one holding or of the whole portfolio, newest first. Each has the id that delete_investment_trade and delete_investment_income take.")]
     public Task<object> ListInvestmentActivity(
         [Description("Ticker to filter by. Omit for the whole portfolio.")] string? ticker = null) =>
         Run(async () =>
@@ -209,6 +210,24 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
             }
             return (object)await service.GetActivityAsync(userId, holdingId);
         });
+
+    [McpServerTool(Name = "delete_investment_trade", Destructive = true)]
+    [Description("""
+        Deletes a trade (buy, sell or the initial position) of a holding and recalculates its quantity, PPC and realized gain from the remaining trades. Returns the updated holding. It is refused if the remaining trades would sell more than was bought.
+        Get the id from list_investment_activity. Confirm with the user which trade (date, type, quantity, price) before deleting.
+        """)]
+    public Task<object> DeleteInvestmentTrade(
+        [Description("Trade id from list_investment_activity")] Guid tradeId) =>
+        Run(async () => (object)await service.DeleteTradeAsync(CurrentUserId, tradeId));
+
+    [McpServerTool(Name = "delete_investment_income", Destructive = true)]
+    [Description("""
+        Deletes an income (coupon, dividend or amortization) of a holding; it stops counting toward the total return. Returns the updated holding.
+        Get the id from list_investment_activity. Confirm with the user which income (date, type, amount) before deleting.
+        """)]
+    public Task<object> DeleteInvestmentIncome(
+        [Description("Income id from list_investment_activity")] Guid incomeId) =>
+        Run(async () => (object)await service.DeleteIncomeAsync(CurrentUserId, incomeId));
 
     private static InvestmentHoldingDto? FindHolding(InvestmentPortfolioDto portfolio, string ticker) =>
         Holdings(portfolio).FirstOrDefault(h => h.Ticker.Equals(ticker.Trim(), StringComparison.OrdinalIgnoreCase));
