@@ -26,6 +26,9 @@ export default function SettlementsList({
               <ArrowRight className="h-4 w-4 text-muted-foreground" />
               <span>{s.toName}</span>
               {s.note && <span className="text-muted-foreground">· {s.note}</span>}
+              {s.createdByName && (
+                <span className="text-xs text-muted-foreground">· cargado por {s.createdByName}</span>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <span className="tabular-nums">{formatCurrency(s.amount)}</span>

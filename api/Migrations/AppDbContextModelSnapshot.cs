@@ -946,6 +946,9 @@ namespace api.Migrations
                     b.HasIndex("CategoryId")
                         .HasDatabaseName("ix_shared_expenses_category_id");
 
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_shared_expenses_created_by_user_id");
+
                     b.HasIndex("PaidByUserId")
                         .HasDatabaseName("ix_shared_expenses_paid_by_user_id");
 
@@ -1074,6 +1077,10 @@ namespace api.Migrations
                         .HasColumnType("numeric")
                         .HasColumnName("amount");
 
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date")
                         .HasColumnName("date");
@@ -1097,6 +1104,9 @@ namespace api.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_shared_settlements");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_shared_settlements_created_by_user_id");
 
                     b.HasIndex("FromUserId")
                         .HasDatabaseName("ix_shared_settlements_from_user_id");
@@ -1419,6 +1429,13 @@ namespace api.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_shared_expenses_shared_categories_category_id");
 
+                    b.HasOne("api.Models.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_shared_expenses_users_created_by_user_id");
+
                     b.HasOne("api.Models.SharedGroup", "Group")
                         .WithMany()
                         .HasForeignKey("GroupId")
@@ -1434,6 +1451,8 @@ namespace api.Migrations
                         .HasConstraintName("fk_shared_expenses_users_paid_by_user_id");
 
                     b.Navigation("Category");
+
+                    b.Navigation("CreatedBy");
 
                     b.Navigation("Group");
 
@@ -1496,6 +1515,12 @@ namespace api.Migrations
 
             modelBuilder.Entity("api.Models.SharedSettlement", b =>
                 {
+                    b.HasOne("api.Models.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_shared_settlements_users_created_by_user_id");
+
                     b.HasOne("api.Models.User", "FromUser")
                         .WithMany()
                         .HasForeignKey("FromUserId")
@@ -1516,6 +1541,8 @@ namespace api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_shared_settlements_users_to_user_id");
+
+                    b.Navigation("CreatedBy");
 
                     b.Navigation("FromUser");
 

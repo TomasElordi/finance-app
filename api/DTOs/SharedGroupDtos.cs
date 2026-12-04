@@ -68,6 +68,9 @@ public class SharedExpenseDto
     public required Guid PaidByUserId { get; set; }
     public required string PaidByName { get; set; }
     public required List<SharedSplitDto> Splits { get; set; }
+    // Who recorded the expense.
+    public required Guid CreatedByUserId { get; set; }
+    public required string CreatedByName { get; set; }
 }
 
 public class SharedSettlementDto
@@ -80,6 +83,9 @@ public class SharedSettlementDto
     public required string ToName { get; set; }
     public required decimal Amount { get; set; }
     public string? Note { get; set; }
+    // Who recorded the payment. Null for payments recorded before this was stored.
+    public Guid? CreatedByUserId { get; set; }
+    public string? CreatedByName { get; set; }
 }
 
 public class SharedAmountDto

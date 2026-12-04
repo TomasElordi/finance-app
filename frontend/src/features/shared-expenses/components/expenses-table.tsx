@@ -43,6 +43,7 @@ export default function ExpensesTable({ group, expenses, year, month }: Expenses
                 <div className="flex flex-col">
                   <span>{e.description}</span>
                   <span className="text-xs text-muted-foreground lg:hidden">{splitLabel(e)}</span>
+                  <span className="text-xs text-muted-foreground">Cargado por {e.createdByName}</span>
                 </div>
               </td>
               <td className="hidden px-3 py-2 text-muted-foreground md:table-cell">
