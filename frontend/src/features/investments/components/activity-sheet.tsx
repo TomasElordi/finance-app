@@ -169,7 +169,11 @@ export default function ActivitySheet({ holding, usdRate }: ActivitySheetProps) 
               {tabButton("income", "Cobro")}
             </div>
 
-            {tab === "trade" ? (
+            {tab === "trade" && holding.archived ? (
+              <p className="text-sm text-muted-foreground">
+                Está archivada: desarchivala para registrar o borrar operaciones.
+              </p>
+            ) : tab === "trade" ? (
               <div className="grid grid-cols-2 gap-3">
                 <Field>
                   <FieldLabel>Tipo</FieldLabel>
@@ -315,7 +319,7 @@ export default function ActivitySheet({ holding, usdRate }: ActivitySheetProps) 
                               )}
                             </td>
                             <td className="px-1 py-2">
-                              <Button variant="ghost" size="icon-sm" aria-label="Borrar operación" disabled={isPending} onClick={() => confirm("¿Borrar esta operación? Se recalculan la cantidad y el PPC.") && run(() => deleteTradeAction(row.item.id))}>
+                              <Button variant="ghost" size="icon-sm" aria-label="Borrar operación" disabled={isPending || holding.archived} onClick={() => confirm("¿Borrar esta operación? Se recalculan la cantidad y el PPC.") && run(() => deleteTradeAction(row.item.id))}>
                                 <Trash2 className="h-4 w-4 text-destructive" />
                               </Button>
                             </td>

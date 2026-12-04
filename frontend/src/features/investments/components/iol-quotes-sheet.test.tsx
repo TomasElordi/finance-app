@@ -50,6 +50,12 @@ describe("IolQuotesSheet", () => {
     expect((screen.getByRole("button", { name: /traer cotizaciones/i }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("leaves archived holdings out", () => {
+    const archived = { groups: [{ holdings: [{ autoPrice: true, archived: true }] }] } as unknown as InvestmentPortfolio;
+    render(<IolQuotesSheet portfolio={archived} />);
+    expect((screen.getByRole("button", { name: /traer cotizaciones/i }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("counts the holdings that will be updated", () => {
     open();
     expect(screen.getByText(/Actualiza el precio de 2 inversiones/)).toBeTruthy();

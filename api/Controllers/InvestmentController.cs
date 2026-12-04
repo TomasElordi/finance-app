@@ -71,6 +71,17 @@ public class InvestmentController(IInvestmentService investmentService,
         return NoContent();
     }
 
+    // Only a holding with no units left can be archived.
+    [HttpPost("holdings/{id}/archive")]
+    [ProducesResponseType(typeof(ApiResponse<InvestmentHoldingDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ArchiveHolding([FromRoute] Guid id) =>
+        Ok(ApiResponse<InvestmentHoldingDto>.Ok(await investmentService.SetHoldingArchivedAsync(UserId, id, true)));
+
+    [HttpPost("holdings/{id}/unarchive")]
+    [ProducesResponseType(typeof(ApiResponse<InvestmentHoldingDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UnarchiveHolding([FromRoute] Guid id) =>
+        Ok(ApiResponse<InvestmentHoldingDto>.Ok(await investmentService.SetHoldingArchivedAsync(UserId, id, false)));
+
     // All of the user's trades and income, or one holding's (holdingId).
     [HttpGet("activity")]
     [ProducesResponseType(typeof(ApiResponse<InvestmentActivityDto>), StatusCodes.Status200OK)]

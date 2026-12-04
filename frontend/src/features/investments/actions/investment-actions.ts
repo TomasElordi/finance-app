@@ -68,6 +68,13 @@ export async function deleteHoldingAction(id: string) {
   return send(() => apiPath`/investments/holdings/${id}`, "DELETE");
 }
 
+// Only a holding with quantity 0 can be archived; the API says so otherwise.
+export async function setHoldingArchivedAction(id: string, archived: boolean) {
+  return archived
+    ? send(() => apiPath`/investments/holdings/${id}/archive`, "POST")
+    : send(() => apiPath`/investments/holdings/${id}/unarchive`, "POST");
+}
+
 // A what-if computed by the API (same logic the MCP tool uses); nothing is saved.
 export async function simulateContributionAction(
   amount: number,

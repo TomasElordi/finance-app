@@ -23,7 +23,7 @@ import PriceChange from "./price-change";
 // The fields keep their values until the request finishes and the form is replaced by the
 // result, which is what browsers look for to offer saving the login for autofill.
 export default function IolQuotesSheet({ portfolio }: { portfolio: InvestmentPortfolio }) {
-  const autoCount = portfolio.groups.reduce((n, g) => n + g.holdings.filter((h) => h.autoPrice).length, 0);
+  const autoCount = portfolio.groups.reduce((n, g) => n + g.holdings.filter((h) => h.autoPrice && !h.archived).length, 0);
   const [open, setOpen] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");

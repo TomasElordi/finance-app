@@ -23,7 +23,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
 
     [McpServerTool(Name = "get_portfolio", ReadOnly = true)]
     [Description($"""
-        The whole investments portfolio: the amount the user plans to invest (targetAmountUsd), today's dollar rate, and each group (e.g. Oro, Bonos, Acciones) with its holdings. For each holding: ticker, target percent and the USD amount it should have, quantity, PPC, price in ARS and USD, current value, actual percent of the portfolio, cost, unrealized gain, realized gain from sells, income collected (coupons, dividends, amortizations) and total return (all three, as USD and as percent of everything invested). Group and portfolio totals included.
+        The whole investments portfolio: the amount the user plans to invest (targetAmountUsd), today's dollar rate, and each group (e.g. Oro, Bonos, Acciones) with its holdings. For each holding: ticker, target percent and the USD amount it should have, quantity, PPC, price in ARS and USD, current value, actual percent of the portfolio, cost, unrealized gain, realized gain from sells, income collected (coupons, dividends, amortizations) and total return (all three, as USD and as percent of everything invested). Group and portfolio totals included. Archived holdings (archived: true) are ones the user no longer holds: they have quantity 0 and don't count toward the target percents, but their realized gains and income still count in the totals.
         {MoneyNote}
         Use it to answer how the investments are doing or how far each one is from its target.
         """)]
@@ -192,6 +192,21 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
                 UsdRate = usdRate,
                 Date = date,
             });
+        });
+
+    [McpServerTool(Name = "archive_investment", Idempotent = true)]
+    [Description("""
+        Archives a holding the user no longer has, or unarchives it. Only a holding with quantity 0 can be archived (sell everything first with record_trade). An archived holding keeps its history and still counts its realized gains and income in the totals, but it's left out of the target percents and of simulate_contribution, and takes no trades until it's unarchived.
+        """)]
+    public Task<object> ArchiveInvestment(
+        [Description("Ticker of an existing holding")] string ticker,
+        [Description("True to archive, false to unarchive")] bool archived = true) =>
+        Run(async () =>
+        {
+            var userId = CurrentUserId;
+            var portfolio = await service.GetPortfolioAsync(userId);
+            var holding = FindHolding(portfolio, ticker) ?? throw UnknownTicker(portfolio, ticker);
+            return (object)await service.SetHoldingArchivedAsync(userId, holding.Id, archived);
         });
 
     [McpServerTool(Name = "list_investment_activity", ReadOnly = true)]

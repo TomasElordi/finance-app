@@ -224,6 +224,24 @@ public class IolQuoteTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task FetchFromIol_ArchivedHolding_IsNotQuoted()
+    {
+        var user = await api.CreateUserAsync();
+        await user.SetPortfolioAsync(1000);
+        var group = await user.CreateGroupAsync();
+        await user.CreateHoldingAsync(group.Id, ticker: "GGAL", priceArs: 4000);
+        var old = await user.CreateHoldingAsync(group.Id, ticker: "OLD", priceArs: 7);
+        await user.Client.PostAsync($"{Base}/holdings/{old.Id}/archive", null);
+        await using var iol = CreateIol(new() { ["GGAL"] = () => Quote(10), ["OLD"] = () => Quote(99) });
+
+        var result = await iol.FetchAsync(user.Id);
+
+        Assert.Equal("GGAL", Assert.Single(result.Updated).Ticker);
+        Assert.Empty(result.NotFound);
+        Assert.DoesNotContain(iol.IolHandler.Requests, r => r.Uri.AbsolutePath.Contains("OLD"));
+    }
+
+    [Fact]
     public async Task FetchFromIol_NoHoldingsAtAll_ThrowsValidation()
     {
         var user = await api.CreateUserAsync();

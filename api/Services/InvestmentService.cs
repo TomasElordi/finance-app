@@ -61,7 +61,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
         var amountUsd = currency == "ARS" ? amount / rate : amount;
         var eligible = portfolio.Groups
             .SelectMany(g => g.Holdings.Select(h => (Holding: h, Fractional: g.AllowFractional)))
-            .Where(x => x.Holding.TargetPercent > 0 && x.Holding.PriceUsd > 0)
+            .Where(x => !x.Holding.Archived && x.Holding.TargetPercent > 0 && x.Holding.PriceUsd > 0)
             .ToList();
         var percentSum = eligible.Sum(x => x.Holding.TargetPercent);
         var lines = new List<ContributionLineDto>();
@@ -320,6 +320,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
     public async Task<InvestmentHoldingDto> AddTradeAsync(Guid userId, InvestmentTradeRequestDto request)
     {
         var holding = await LoadHoldingWithTradesAsync(userId, request.HoldingId);
+        EnsureNotArchived(holding);
         if (holding.Trades.Count >= MaxTradesPerHolding)
             throw new ValidationException($"Too many trades for {holding.Ticker} (max {MaxTradesPerHolding}).");
         var trade = NewTrade(userId, holding.Id, request);
@@ -334,6 +335,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
         var trade = await db.InvestmentTrades.FirstOrDefaultAsync(t => t.Id == tradeId && t.UserId == userId)
             ?? throw new NotFoundException("Trade not found.");
         var holding = await LoadHoldingWithTradesAsync(userId, trade.HoldingId);
+        EnsureNotArchived(holding);
         holding.Trades.RemoveAll(t => t.Id == tradeId);
         Recalculate(holding);
         db.InvestmentTrades.Remove(trade);
@@ -488,6 +490,30 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
             ?? throw new NotFoundException("Holding not found.");
         db.InvestmentHoldings.Remove(holding);
         await SaveAndSnapshotAsync(userId);
+    }
+
+    // Archiving hides a holding the user no longer has (e.g. sold it all) without losing its
+    // history. Only with no units left, so the portfolio's value never hides anything.
+    public async Task<InvestmentHoldingDto> SetHoldingArchivedAsync(Guid userId, Guid holdingId, bool archived)
+    {
+        var holding = await db.InvestmentHoldings.FirstOrDefaultAsync(h => h.Id == holdingId && h.UserId == userId)
+            ?? throw new NotFoundException("Holding not found.");
+        if (archived && holding.ArchivedAt == null)
+        {
+            if (holding.Quantity != 0)
+                throw new ValidationException(
+                    $"{holding.Ticker} still has {holding.Quantity} units. Only a holding with quantity 0 can be archived.");
+            holding.ArchivedAt = DateTime.UtcNow;
+        }
+        else if (!archived)
+            holding.ArchivedAt = null;
+        return HoldingOf(await SaveAndSnapshotAsync(userId), holding.Id);
+    }
+
+    private static void EnsureNotArchived(InvestmentHolding holding)
+    {
+        if (holding.ArchivedAt != null)
+            throw new ValidationException($"{holding.Ticker} is archived. Unarchive it first.");
     }
 
     private async Task<InvestmentPortfolio> GetOrCreatePortfolioAsync(Guid userId)
@@ -686,6 +712,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
                     decimal? Change(decimal now, decimal? before) =>
                         before is > 0 && now > 0 ? (now / before.Value - 1) * 100 : null;
                     var changePct = rate > 0 ? Change(priceUsd, prevUsd) : null;
+                    var archived = h.ArchivedAt != null;
                     return new InvestmentHoldingDto
                     {
                         Id = h.Id,
@@ -693,8 +720,10 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
                         Ticker = h.Ticker,
                         MarketSymbol = h.MarketSymbol,
                         AutoPrice = h.AutoPrice,
+                        Archived = archived,
+                        ArchivedAt = h.ArchivedAt,
                         TargetPercent = h.TargetPercent,
-                        TargetAmountUsd = target * h.TargetPercent / 100,
+                        TargetAmountUsd = archived ? 0 : target * h.TargetPercent / 100,
                         Quantity = h.Quantity,
                         AverageCostUsd = h.AverageCostUsd,
                         PriceArs = h.PriceArs,
@@ -721,7 +750,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
                 .ToList();
             var gValue = holdings.Sum(h => h.ValueUsd);
             var gCost = holdings.Sum(h => h.CostUsd);
-            var gTarget = holdings.Sum(h => h.TargetPercent);
+            var gTarget = holdings.Where(h => !h.Archived).Sum(h => h.TargetPercent);
             var gInvested = holdings.Sum(h => h.InvestedUsd);
             var gTotal = holdings.Sum(h => h.TotalReturnUsd);
             var (gChange, gChangePct) = PriceChange(holdings);
