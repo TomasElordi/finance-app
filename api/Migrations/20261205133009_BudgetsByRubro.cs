@@ -32,6 +32,11 @@ namespace api.Migrations
             // Accounts that old code created during the previous deploy, without a rubro.
             migrationBuilder.Sql(AddAccountGroups.BackfillSql);
 
+            // Supabase's ensure_rls trigger already did this when account_groups was created; stated
+            // here too (it's idempotent) so the table never relies on that alone to be closed to
+            // Supabase's public API. Here and not in AddAccountGroups, which production already ran.
+            migrationBuilder.Sql("ALTER TABLE account_groups ENABLE ROW LEVEL SECURITY;");
+
             migrationBuilder.AlterColumn<Guid>(
                 name: "group_id",
                 table: "accounts",

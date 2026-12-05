@@ -48,8 +48,6 @@ public class RubroMigrationTests(ApiFactory api)
             r => (r.GetGuid(0), r.GetString(1), r.GetInt32(2)));
         Assert.Equal([(Cash, "Caja", 0), (Butcher, "Carnicería", 4), (Groceries, "Supermercado", 4)], groups);
         Assert.Equal(0L, await ScalarAsync(db, "SELECT count(*) FROM accounts WHERE group_id IS NULL OR group_id <> id"));
-        // Closed to Supabase's public API even without its ensure_rls trigger (absent here).
-        Assert.True(await QueryOneAsync(db, "SELECT relrowsecurity FROM pg_class WHERE oid = 'account_groups'::regclass", r => r.GetBoolean(0)));
 
         // Between deploys: Carnicería is moved into Supermercado's rubro, and old code creates an
         // account without a rubro.
@@ -71,6 +69,8 @@ public class RubroMigrationTests(ApiFactory api)
         // Balances and accounts are untouched.
         Assert.Equal(0m, await QueryOneAsync(db, "SELECT sum(balance) FROM accounts", r => r.GetDecimal(0)));
         Assert.Equal(4L, await ScalarAsync(db, "SELECT count(*) FROM accounts"));
+        // Closed to Supabase's public API even without its ensure_rls trigger (absent here).
+        Assert.True(await QueryOneAsync(db, "SELECT relrowsecurity FROM pg_class WHERE oid = 'account_groups'::regclass", r => r.GetBoolean(0)));
     }
 
     private async Task<string> CreateDatabaseAsync()
