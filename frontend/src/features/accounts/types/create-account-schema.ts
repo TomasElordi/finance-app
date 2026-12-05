@@ -23,7 +23,8 @@ export const CreateAccountSchema = z
   .object({
     name: z.string({ message: "El nombre es requerido" }).trim().min(1, "El nombre es requerido").max(100, "Máximo 100 caracteres"),
     nature,
-    group: z.string({ message: "Elegí un rubro" }).min(1, "Elegí un rubro"),
+    // An existing rubro's id, or NEW_RUBRO.
+    group: z.union([z.literal(NEW_RUBRO), z.uuid({ message: "Elegí un rubro" })], { message: "Elegí un rubro" }),
     newGroupName: z.string().nullish(),
   })
   .superRefine((data, ctx) => {

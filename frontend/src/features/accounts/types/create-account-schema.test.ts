@@ -28,6 +28,12 @@ describe("CreateAccountSchema", () => {
     expect(result.error?.flatten().fieldErrors.group).toEqual(["Elegí un rubro"]);
   });
 
+  it("rejects a rubro that is neither an id nor a new one", () => {
+    const result = CreateAccountSchema.safeParse({ name: "Caja", nature: "0", group: "../account" });
+    expect(result.success).toBe(false);
+    expect(result.error?.flatten().fieldErrors.group).toEqual(["Elegí un rubro"]);
+  });
+
   it("requires the new rubro's name when creating one", () => {
     const result = CreateAccountSchema.safeParse({ name: "Carnicería", nature: "4", group: NEW_RUBRO, newGroupName: " " });
     expect(result.success).toBe(false);
