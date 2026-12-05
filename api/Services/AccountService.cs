@@ -60,6 +60,12 @@ public class AccountService(AppDbContext db) : IAccountService
         await db.AccountGroups.FirstOrDefaultAsync(g => g.Id == groupId && g.UserId == userId)
             ?? throw new NotFoundException("Rubro not found.");
 
+    private static void EnsureNotArchived(AccountGroup group)
+    {
+        if (group.Archived)
+            throw new ValidationException($"The rubro \"{group.Name}\" is archived. Unarchive it first.");
+    }
+
     private static void EnsureSameNature(AccountGroup group, NatureType nature)
     {
         if (group.Nature != nature)
@@ -89,6 +95,7 @@ public class AccountService(AppDbContext db) : IAccountService
             group = await FindGroupByNameAsync(userId, dto.Nature, name)
                 ?? NewGroup(userId, name, dto.Nature);
         }
+        EnsureNotArchived(group);
 
         var account = new Account { Id = Guid.NewGuid(), Name = name, Nature = dto.Nature, UserId = userId, GroupId = group.Id };
         db.Accounts.Add(account);
@@ -108,6 +115,7 @@ public class AccountService(AppDbContext db) : IAccountService
             ?? throw new NotFoundException("Account not found.");
         var group = await GetOwnGroupAsync(userId, dto.GroupId);
         EnsureSameNature(group, account.Nature);
+        EnsureNotArchived(group);
 
         if (name != account.Name)
         {
@@ -156,7 +164,8 @@ public class AccountService(AppDbContext db) : IAccountService
                 Name = g.Name,
                 Nature = g.Nature,
                 Balance = g.Accounts.Sum(a => a.Balance),
-                AccountCount = g.Accounts.Count
+                AccountCount = g.Accounts.Count,
+                Archived = g.Archived
             })
             .ToListAsync();
 
@@ -168,8 +177,10 @@ public class AccountService(AppDbContext db) : IAccountService
         await using var tx = await db.Database.BeginTransactionAsync();
         await AccountLock.AcquireAsync(db, userId);
 
-        if (await FindGroupByNameAsync(userId, dto.Nature, name) != null)
-            throw new ConflictException($"There's already a {dto.Nature} rubro named \"{name}\".");
+        if (await FindGroupByNameAsync(userId, dto.Nature, name) is { } existing)
+            throw new ConflictException(existing.Archived
+                ? $"There's already an archived {dto.Nature} rubro named \"{name}\". Unarchive it instead."
+                : $"There's already a {dto.Nature} rubro named \"{name}\".");
 
         var group = NewGroup(userId, name, dto.Nature);
         await db.SaveChangesAsync();
@@ -230,6 +241,7 @@ public class AccountService(AppDbContext db) : IAccountService
         var target = await GetOwnGroupAsync(userId, targetGroupId);
         if (source.Nature != target.Nature)
             throw new ValidationException("Only rubros of the same nature can be merged.");
+        EnsureNotArchived(target);
 
         await db.Accounts
             .Where(a => a.UserId == userId && a.GroupId == source.Id)
@@ -259,6 +271,26 @@ public class AccountService(AppDbContext db) : IAccountService
         return await GetGroupDtoAsync(target.Id);
     }
 
+    // Archiving hides a rubro the user no longer uses without losing the months where it had a
+    // budget. Only an empty one: its accounts' spending would be hidden otherwise. Under both
+    // locks, so no account or budget lands in it while it's being archived.
+    public async Task<AccountGroupResponseDto> SetGroupArchivedAsync(Guid userId, Guid groupId, bool archived)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AccountLock.AcquireAsync(db, userId);
+        await BudgetLock.AcquireAsync(db, userId);
+
+        var group = await GetOwnGroupAsync(userId, groupId);
+        if (archived && !group.Archived && await db.Accounts.AnyAsync(a => a.GroupId == group.Id))
+            throw new ValidationException(
+                $"The rubro \"{group.Name}\" has accounts. Only an empty rubro can be archived: move its accounts or merge it first.");
+
+        group.Archived = archived;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return await GetGroupDtoAsync(group.Id);
+    }
+
     private AccountGroup NewGroup(Guid userId, string name, NatureType nature)
     {
         var group = new AccountGroup { Id = Guid.NewGuid(), UserId = userId, Name = name, Nature = nature };
@@ -275,7 +307,8 @@ public class AccountService(AppDbContext db) : IAccountService
                 Name = g.Name,
                 Nature = g.Nature,
                 Balance = g.Accounts.Sum(a => a.Balance),
-                AccountCount = g.Accounts.Count
+                AccountCount = g.Accounts.Count,
+                Archived = g.Archived
             })
             .SingleAsync();
 

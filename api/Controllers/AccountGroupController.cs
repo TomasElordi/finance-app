@@ -31,6 +31,17 @@ public class AccountGroupController(IAccountService accountService) : ApiControl
     public async Task<IActionResult> Merge([FromRoute] Guid id, [FromBody] MergeAccountGroupRequestDto dto) =>
         Ok(ApiResponse<AccountGroupResponseDto>.Ok(await accountService.MergeGroupAsync(UserId, id, dto.TargetGroupId)));
 
+    // Only an empty rubro can be archived.
+    [HttpPost("{id}/archive")]
+    [ProducesResponseType(typeof(ApiResponse<AccountGroupResponseDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Archive([FromRoute] Guid id) =>
+        Ok(ApiResponse<AccountGroupResponseDto>.Ok(await accountService.SetGroupArchivedAsync(UserId, id, true)));
+
+    [HttpPost("{id}/unarchive")]
+    [ProducesResponseType(typeof(ApiResponse<AccountGroupResponseDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Unarchive([FromRoute] Guid id) =>
+        Ok(ApiResponse<AccountGroupResponseDto>.Ok(await accountService.SetGroupArchivedAsync(UserId, id, false)));
+
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete([FromRoute] Guid id) =>
         await accountService.DeleteGroupAsync(UserId, id)

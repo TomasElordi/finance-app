@@ -4,6 +4,7 @@ import AccountCard from "./account-card";
 import RenameRubroSheet from "./rename-rubro-sheet";
 import MergeRubroSheet from "./merge-rubro-sheet";
 import DeleteRubroForm from "./delete-rubro-form";
+import ArchiveRubroButton from "./archive-rubro-button";
 
 interface RubroCardProps {
   rubro: RubroWithAccounts;
@@ -20,7 +21,12 @@ export default function RubroCard({ rubro, sameNature }: RubroCardProps) {
           <span className="mr-2 text-sm font-semibold tabular-nums">{formatCurrency(rubro.balance)}</span>
           <RenameRubroSheet rubro={rubro} />
           <MergeRubroSheet rubro={rubro} targets={sameNature.filter((r) => r.id !== rubro.id)} />
-          {rubro.accounts.length === 0 && <DeleteRubroForm id={rubro.id} name={rubro.name} />}
+          {rubro.accounts.length === 0 && (
+            <>
+              <ArchiveRubroButton id={rubro.id} name={rubro.name} archived={false} />
+              <DeleteRubroForm id={rubro.id} name={rubro.name} />
+            </>
+          )}
         </div>
       </div>
       <div className="flex flex-col px-1 py-1">

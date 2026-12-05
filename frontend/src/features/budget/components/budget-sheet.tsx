@@ -31,9 +31,10 @@ export default function BudgetSheet({
   month,
   hasExistingBudgets,
 }: BudgetSheetProps) {
-  // Budgets are per expense rubro: each covers the spending of all its accounts.
+  // Budgets are per expense rubro: each covers the spending of all its accounts. Archived rubros
+  // take no budgets; the months where they had one still show it in the summary.
   const expenseRubros = groups
-    .filter((g) => g.nature === "Expense")
+    .filter((g) => g.nature === "Expense" && !g.archived)
     .sort((a, b) => a.name.localeCompare(b.name, "es"));
 
   function amountsFromBudgets() {

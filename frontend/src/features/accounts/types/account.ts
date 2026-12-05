@@ -24,4 +24,7 @@ export interface AccountGroup {
   // Sum of its accounts' balances
   balance: number;
   accountCount: number;
+  // Only an empty rubro can be archived: it's hidden from lists and new budgets, but past
+  // months keep its budget.
+  archived: boolean;
 }

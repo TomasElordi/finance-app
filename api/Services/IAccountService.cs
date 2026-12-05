@@ -14,4 +14,5 @@ public interface IAccountService
     Task<AccountGroupResponseDto> RenameGroupAsync(Guid userId, Guid groupId, PutAccountGroupRequestDto dto);
     Task<bool> DeleteGroupAsync(Guid userId, Guid groupId);
     Task<AccountGroupResponseDto> MergeGroupAsync(Guid userId, Guid sourceGroupId, Guid targetGroupId);
+    Task<AccountGroupResponseDto> SetGroupArchivedAsync(Guid userId, Guid groupId, bool archived);
 }

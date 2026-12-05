@@ -10,6 +10,7 @@ import {
   deleteRubroAction,
   mergeRubroAction,
   renameRubroAction,
+  setRubroArchivedAction,
   updateAccountAction,
 } from "./rubro-actions";
 
@@ -61,6 +62,20 @@ describe("rubro actions", () => {
     expect(fetchMock).toHaveBeenCalledWith(`/account-group/${ID}`, { method: "DELETE", auth: true });
   });
 
+  it("archives and unarchives a rubro", async () => {
+    expect(await setRubroArchivedAction(ID, true)).toEqual({ status: "success" });
+    expect(fetchMock).toHaveBeenLastCalledWith(`/account-group/${ID}/archive`, { method: "POST", auth: true });
+    expect(await setRubroArchivedAction(ID, false)).toEqual({ status: "success" });
+    expect(fetchMock).toHaveBeenLastCalledWith(`/account-group/${ID}/unarchive`, { method: "POST", auth: true });
+    for (const tag of ["accounts", "budgets", "budget-summary", "reports"]) expect(revalidateTag).toHaveBeenCalledWith(tag, {});
+  });
+
+  it("returns the API message when archiving a rubro with accounts", async () => {
+    fetchMock.mockResolvedValue({ success: false, message: "The rubro \"Alimentos\" has accounts.", data: null });
+    expect(await setRubroArchivedAction(ID, true)).toEqual({ status: "error", message: "The rubro \"Alimentos\" has accounts.", errors: {} });
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
   it("renames and moves an account", async () => {
     await updateAccountAction(idle, form({ id: ID, name: "Carnicería", groupId: OTHER }));
     expect(fetchMock).toHaveBeenCalledWith(`/account/${ID}`, {
@@ -77,6 +92,7 @@ describe("rubro actions", () => {
     ["merge without target", () => mergeRubroAction(idle, form({ id: ID }))],
     ["delete a non-uuid id", () => deleteRubroAction(idle, form({ id: "1?x=y" }))],
     ["update without rubro", () => updateAccountAction(idle, form({ id: ID, name: "Caja" }))],
+    ["archive a non-uuid id", () => setRubroArchivedAction("../oauth", true)],
   ])("rejects %s without calling the API", async (_, run) => {
     expect((await run()).status).toBe("error");
     expect(fetchMock).not.toHaveBeenCalled();

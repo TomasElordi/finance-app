@@ -54,7 +54,7 @@ public class BudgetTools(IBudgetService service, IHttpContextAccessor httpContex
     }
 
     [McpServerTool(Name = "set_budgets", Idempotent = true)]
-    [Description("Sets the budgeted amount of one or more expense rubros (account groups) for a month. Budgets are per rubro, never per account: a rubro's budget covers the spending of all its accounts. Existing amounts for those rubros are replaced; other rubros are left as they are. Rubros must be Expense rubros from list_account_groups.")]
+    [Description("Sets the budgeted amount of one or more expense rubros (account groups) for a month. Budgets are per rubro, never per account: a rubro's budget covers the spending of all its accounts. Existing amounts for those rubros are replaced; other rubros are left as they are. Rubros must be Expense rubros from list_account_groups that aren't archived.")]
     public Task<object> SetBudgets(
         [Description("Year, e.g. 2026")] int year,
         [Description("Month 1-12")] int month,
@@ -75,7 +75,7 @@ public class BudgetTools(IBudgetService service, IHttpContextAccessor httpContex
         });
 
     [McpServerTool(Name = "replicate_previous_budget")]
-    [Description("Copies the previous month's budget into year/month. Fails if that month already has a budget or the previous month has none.")]
+    [Description("Copies the previous month's budget into year/month, skipping archived rubros. Fails if that month already has a budget or the previous month has none (archived rubros not counted).")]
     public Task<object> ReplicatePreviousBudget(
         [Description("Target year, e.g. 2026")] int year,
         [Description("Target month 1-12")] int month)
