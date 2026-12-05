@@ -11,6 +11,7 @@ public class AccountGroupResponseDto
     // Sum of its accounts' balances
     public required decimal Balance { get; set; }
     public required int AccountCount { get; set; }
+    public required bool Archived { get; set; }
 }
 
 public class GetAccountGroupsResponseDto

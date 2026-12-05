@@ -66,12 +66,17 @@ public class BudgetService(AppDbContext db) : IBudgetService
         var groupIds = items.Select(i => i.GroupId).Distinct().ToList();
 
         // Another user's rubro counts as invalid, like an unknown one.
-        var groupNames = await db.AccountGroups
+        var groups = await db.AccountGroups
             .Where(g => g.UserId == userId && groupIds.Contains(g.Id) && g.Nature == NatureType.Expense)
-            .ToDictionaryAsync(g => g.Id, g => g.Name);
+            .Select(g => new { g.Id, g.Name, g.Archived })
+            .ToListAsync();
 
-        if (groupNames.Count != groupIds.Count)
+        if (groups.Count != groupIds.Count)
             throw new ValidationException("One or more rubros are invalid or not of Expense type.");
+        // Its past months stay as they are; it takes no new or changed budgets until unarchived.
+        if (groups.FirstOrDefault(g => g.Archived) is { } archived)
+            throw new ValidationException($"The rubro \"{archived.Name}\" is archived. Unarchive it to budget it.");
+        var groupNames = groups.ToDictionary(g => g.Id, g => g.Name);
 
         var periods = items.Select(i => i.Year * 100 + i.Month).Distinct().ToList();
         var existing = await db.Budgets
@@ -220,12 +225,13 @@ public class BudgetService(AppDbContext db) : IBudgetService
         await using var tx = await db.Database.BeginTransactionAsync();
         await LockBudgetsAsync(userId);
 
+        // Archived rubros are skipped: they keep their budget in the previous month only.
         var previousBudgets = await db.Budgets
-            .Where(b => b.UserId == userId && b.Year == previous.Year && b.Month == previous.Month)
+            .Where(b => b.UserId == userId && b.Year == previous.Year && b.Month == previous.Month && !b.Group.Archived)
             .ToListAsync();
 
         if (previousBudgets.Count == 0)
-            throw new ValidationException("No hay presupuesto en el mes anterior para replicar.");
+            throw new ValidationException("No hay presupuesto en el mes anterior para replicar (los rubros archivados no se replican).");
 
         var currentHasBudgets = await db.Budgets
             .AnyAsync(b => b.UserId == userId && b.Year == year && b.Month == month);

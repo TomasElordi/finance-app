@@ -37,6 +37,15 @@ export async function deleteRubroAction(_prev: ActionState, formData: FormData):
   return sendAccountChange(apiPath`/account-group/${id.data}`, "DELETE");
 }
 
+export async function setRubroArchivedAction(id: string, archived: boolean): Promise<ActionState> {
+  const parsed = Id.safeParse(id);
+  if (!parsed.success) return invalid("Rubro inválido");
+  return sendAccountChange(
+    archived ? apiPath`/account-group/${parsed.data}/archive` : apiPath`/account-group/${parsed.data}/unarchive`,
+    "POST",
+  );
+}
+
 export async function updateAccountAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const id = Id.safeParse(formData.get("id"));
   const name = RubroNameSchema.safeParse(formData.get("name"));

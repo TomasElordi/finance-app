@@ -12,5 +12,8 @@ public class AccountGroup
     public User User { get; set; } = null!;
     public required string Name { get; set; }
     public required NatureType Nature { get; set; }
+    // Hidden from lists and new budgets; still shown in the months where it had a budget.
+    // Only an empty rubro can be archived, and an archived one takes no accounts or budgets.
+    public bool Archived { get; set; }
     public ICollection<Account> Accounts { get; set; } = [];
 }
