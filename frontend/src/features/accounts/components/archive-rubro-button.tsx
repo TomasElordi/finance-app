@@ -5,7 +5,7 @@ import { Archive, ArchiveRestore } from "lucide-react";
 import { setRubroArchivedAction } from "@/src/features/accounts/actions/rubro-actions";
 import { Button } from "@/src/shared/components/ui/button";
 
-// Only shown on empty rubros: the API rejects archiving one with accounts too.
+// Only shown on rubros without active accounts: the API rejects archiving one with active accounts too.
 export default function ArchiveRubroButton({ id, name, archived }: { id: string; name: string; archived: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();

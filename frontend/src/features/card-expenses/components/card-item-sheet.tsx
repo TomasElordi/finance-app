@@ -338,7 +338,7 @@ export default function CardItemSheet({ accounts, people, year, month, item }: C
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Sin cuenta</SelectItem>
-                <AccountSelectItems accounts={accounts} />
+                <AccountSelectItems accounts={accounts} selected={draft.accountId} />
               </SelectContent>
             </Select>
           </Field>

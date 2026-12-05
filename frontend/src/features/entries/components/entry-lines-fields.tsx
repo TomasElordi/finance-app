@@ -108,7 +108,7 @@ export default function EntryLinesFields({
                 <SelectValue placeholder="Seleccionar cuenta" />
               </SelectTrigger>
               <SelectContent>
-                <AccountSelectItems accounts={accounts} />
+                <AccountSelectItems accounts={accounts} selected={line.accountId} />
               </SelectContent>
             </Select>
 

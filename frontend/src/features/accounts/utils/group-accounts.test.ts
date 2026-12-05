@@ -3,7 +3,7 @@ import { Account, AccountGroup } from "../types/account";
 import { accountLabel, groupAccountsByRubro } from "./group-accounts";
 
 const account = (id: string, name: string, groupId: string, groupName: string, nature = "Expense", balance = 0): Account => ({
-  id, name, groupId, groupName, nature, balance,
+  id, name, groupId, groupName, nature, balance, archived: false,
 });
 
 describe("groupAccountsByRubro", () => {

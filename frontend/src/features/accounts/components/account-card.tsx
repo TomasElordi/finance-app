@@ -3,6 +3,7 @@ import { RubroWithAccounts } from "../utils/group-accounts";
 import { formatCurrency } from "../utils/format";
 import DeleteAccountForm from "./delete-account-form";
 import EditAccountSheet from "./edit-account-sheet";
+import ArchiveAccountButton from "./archive-account-button";
 
 export default function AccountCard({ account, rubros }: { account: Account; rubros: RubroWithAccounts[] }) {
   return (
@@ -11,6 +12,7 @@ export default function AccountCard({ account, rubros }: { account: Account; rub
       <div className="flex items-center gap-1">
         <span className="mr-2 text-sm tabular-nums">{formatCurrency(account.balance)}</span>
         <EditAccountSheet account={account} rubros={rubros} />
+        <ArchiveAccountButton account={account} />
         <DeleteAccountForm id={account.id} />
       </div>
     </div>
