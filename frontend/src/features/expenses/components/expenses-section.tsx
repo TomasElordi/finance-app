@@ -1,5 +1,4 @@
 import { getIncomeStatement } from "@/src/features/reports/data/get-income-statement";
-import { getAccounts } from "@/src/features/accounts/data/get-accounts";
 import { getExpenseTrend } from "../data/get-expense-trend";
 import { getAccountMovements } from "../data/get-account-movements";
 import ExpensesView from "./expenses-view";
@@ -7,20 +6,21 @@ import ExpensesView from "./expenses-view";
 interface ExpensesSectionProps {
   year: number;
   month: number;
-  accountId?: string;
+  groupId?: string;
 }
 
-export default async function ExpensesSection({ year, month, accountId }: ExpensesSectionProps) {
-  const [incomeStatement, accounts, totalTrend, accountTrend, movements] = await Promise.all([
+export default async function ExpensesSection({ year, month, groupId }: ExpensesSectionProps) {
+  const [incomeStatement, totalTrend, rubroTrend, movements] = await Promise.all([
     getIncomeStatement(year, month),
-    getAccounts(),
     getExpenseTrend(year, month),
-    accountId ? getExpenseTrend(year, month, accountId) : null,
-    accountId ? getAccountMovements(accountId, year, month) : null,
+    groupId ? getExpenseTrend(year, month, groupId) : null,
+    groupId ? getAccountMovements(groupId, year, month) : null,
   ]);
 
-  const selectedAccount = accountId
-    ? accounts.find((a) => a.id === accountId && a.nature === "Expense")
+  // The selected rubro only counts when it's one of the month's expense rubros: an id from
+  // elsewhere (or another user's) shows the plain view.
+  const selectedLine = groupId
+    ? incomeStatement.expenses.find((line) => line.groupId === groupId)
     : undefined;
 
   return (
@@ -28,11 +28,11 @@ export default async function ExpensesSection({ year, month, accountId }: Expens
       year={year}
       month={month}
       totalExpenses={incomeStatement.totalExpenses}
-      byAccount={incomeStatement.expenses}
+      byRubro={incomeStatement.expenses}
       totalTrend={totalTrend}
-      selectedAccount={
-        selectedAccount && accountTrend && movements
-          ? { id: selectedAccount.id, name: selectedAccount.name, trend: accountTrend, movements }
+      selectedRubro={
+        selectedLine && rubroTrend && movements
+          ? { line: selectedLine, trend: rubroTrend, movements }
           : undefined
       }
     />

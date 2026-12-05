@@ -1,15 +1,16 @@
 import Link from "next/link";
-import { ReportLine } from "@/src/features/reports/types/report-line";
+import { ReportGroupLine } from "@/src/features/reports/types/report-line";
+import { hasBreakdown } from "@/src/features/reports/utils/rubro-line";
 import { formatCurrency } from "@/src/features/accounts/utils/format";
 import { cn } from "@/src/shared/lib/utils";
 import { expensesHref } from "../utils/month-label";
 
 interface ExpenseDistributionProps {
-  lines: ReportLine[];
+  lines: ReportGroupLine[];
   total: number;
   year: number;
   month: number;
-  selectedAccountId?: string;
+  selectedGroupId?: string;
 }
 
 export default function ExpenseDistribution({
@@ -17,7 +18,7 @@ export default function ExpenseDistribution({
   total,
   year,
   month,
-  selectedAccountId,
+  selectedGroupId,
 }: ExpenseDistributionProps) {
   if (lines.length === 0) {
     return <p className="text-sm text-muted-foreground py-4">Sin gastos en el período.</p>;
@@ -29,13 +30,13 @@ export default function ExpenseDistribution({
   return (
     <ul className="flex flex-col gap-1">
       {sorted.map((line) => {
-        const selected = line.accountId === selectedAccountId;
+        const selected = line.groupId === selectedGroupId;
         const share = total > 0 ? (line.amount / total) * 100 : 0;
         const width = max > 0 ? Math.max((line.amount / max) * 100, 0) : 0;
         return (
-          <li key={line.accountId}>
+          <li key={line.groupId}>
             <Link
-              href={expensesHref(year, month, selected ? undefined : line.accountId)}
+              href={expensesHref(year, month, selected ? undefined : line.groupId)}
               scroll={false}
               aria-current={selected ? "true" : undefined}
               className={cn(
@@ -45,7 +46,7 @@ export default function ExpenseDistribution({
             >
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className={cn("truncate", selected && "font-semibold")}>
-                  {line.accountName}
+                  {line.groupName}
                 </span>
                 <span className="shrink-0 tabular-nums">
                   {formatCurrency(line.amount)}
@@ -61,6 +62,16 @@ export default function ExpenseDistribution({
                   style={{ width: `${width}%` }}
                 />
               </div>
+              {selected && hasBreakdown(line) && (
+                <ul className="flex flex-col gap-0.5 pt-1 text-xs text-muted-foreground">
+                  {line.accounts.map((account) => (
+                    <li key={account.accountId} className="flex justify-between gap-3">
+                      <span className="truncate">{account.accountName}</span>
+                      <span className="shrink-0 tabular-nums">{formatCurrency(account.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Link>
           </li>
         );

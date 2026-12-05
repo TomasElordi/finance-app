@@ -7,7 +7,7 @@ import { Budget } from "../types/budget";
 import { revalidateTag, refresh } from "next/cache";
 
 export interface UpsertBudgetItem {
-  accountId: string;
+  groupId: string;
   year: number;
   month: number;
   amount: number;

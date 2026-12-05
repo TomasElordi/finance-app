@@ -7,13 +7,13 @@ async function fetchExpenseTrend(
   token: string,
   year: number,
   month: number,
-  accountId?: string,
+  groupId?: string,
 ): Promise<MonthlyAmount[]> {
   "use cache";
   cacheTag("reports");
-  const account = accountId ? `&accountId=${encodeURIComponent(accountId)}` : "";
+  const group = groupId ? `&groupId=${encodeURIComponent(groupId)}` : "";
   return fetchApiData<MonthlyAmount[]>(
-    `/report/expense-trend?year=${year}&month=${month}&months=12${account}`,
+    `/report/expense-trend?year=${year}&month=${month}&months=12${group}`,
     token,
   );
 }
@@ -21,9 +21,9 @@ async function fetchExpenseTrend(
 export async function getExpenseTrend(
   year: number,
   month: number,
-  accountId?: string,
+  groupId?: string,
 ): Promise<MonthlyAmount[]> {
   const token = await session.getAccessToken();
   if (!token) return [];
-  return fetchExpenseTrend(token, year, month, accountId);
+  return fetchExpenseTrend(token, year, month, groupId);
 }

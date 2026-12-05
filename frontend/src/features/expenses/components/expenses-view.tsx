@@ -1,4 +1,5 @@
-import { ReportLine } from "@/src/features/reports/types/report-line";
+import { ReportGroupLine } from "@/src/features/reports/types/report-line";
+import { hasBreakdown } from "@/src/features/reports/utils/rubro-line";
 import PeriodSelector from "@/src/features/budget/components/period-selector";
 import { AccountMovement, MonthlyAmount } from "../types/expenses";
 import ExpensesTotal from "./expenses-total";
@@ -10,11 +11,10 @@ interface ExpensesViewProps {
   year: number;
   month: number;
   totalExpenses: number;
-  byAccount: ReportLine[];
+  byRubro: ReportGroupLine[];
   totalTrend: MonthlyAmount[];
-  selectedAccount?: {
-    id: string;
-    name: string;
+  selectedRubro?: {
+    line: ReportGroupLine;
     trend: MonthlyAmount[];
     movements: AccountMovement[];
   };
@@ -24,10 +24,11 @@ export default function ExpensesView({
   year,
   month,
   totalExpenses,
-  byAccount,
+  byRubro,
   totalTrend,
-  selectedAccount,
+  selectedRubro,
 }: ExpensesViewProps) {
+  const selected = selectedRubro?.line;
   const previous = totalTrend.length >= 2 ? totalTrend[totalTrend.length - 2] : undefined;
 
   return (
@@ -41,37 +42,40 @@ export default function ExpensesView({
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         <section className="flex min-w-0 flex-col gap-3">
-          <h2 className="text-sm font-semibold text-muted-foreground">Por cuenta</h2>
+          <h2 className="text-sm font-semibold text-muted-foreground">Por rubro</h2>
           <ExpenseDistribution
-            lines={byAccount}
+            lines={byRubro}
             total={totalExpenses}
             year={year}
             month={month}
-            selectedAccountId={selectedAccount?.id}
+            selectedGroupId={selected?.groupId}
           />
         </section>
 
         <section className="flex min-w-0 flex-col gap-3">
           <h2 className="text-sm font-semibold text-muted-foreground">
-            {selectedAccount
-              ? `Últimos 12 meses · ${selectedAccount.name}`
+            {selected
+              ? `Últimos 12 meses · ${selected.groupName}`
               : "Últimos 12 meses · Total"}
           </h2>
           <ExpenseTrendChart
-            data={selectedAccount?.trend ?? totalTrend}
+            data={selectedRubro?.trend ?? totalTrend}
             year={year}
             month={month}
-            accountId={selectedAccount?.id}
+            groupId={selected?.groupId}
           />
         </section>
       </div>
 
-      {selectedAccount && (
+      {selectedRubro && selected && (
         <section className="flex min-w-0 flex-col gap-3">
           <h2 className="text-sm font-semibold text-muted-foreground">
-            Movimientos · {selectedAccount.name}
+            Movimientos · {selected.groupName}
           </h2>
-          <AccountMovements movements={selectedAccount.movements} />
+          <AccountMovements
+            movements={selectedRubro.movements}
+            showAccount={hasBreakdown(selected)}
+          />
         </section>
       )}
     </div>

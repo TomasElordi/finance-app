@@ -5,6 +5,8 @@ export interface MonthlyAmount {
 }
 
 export interface AccountMovement {
+  accountId: string;
+  accountName: string;
   entryId: string;
   entryTitle: string;
   date: string;

@@ -1,23 +1,16 @@
 import { Account } from "@/src/features/accounts/types/account";
-import { getNatureColor, getNatureLabel } from "../utils/nature";
+import { RubroWithAccounts } from "../utils/group-accounts";
 import { formatCurrency } from "../utils/format";
 import DeleteAccountForm from "./delete-account-form";
+import EditAccountSheet from "./edit-account-sheet";
 
-export default function AccountCard({ account }: { account: Account }) {
+export default function AccountCard({ account, rubros }: { account: Account; rubros: RubroWithAccounts[] }) {
   return (
-    <div className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 hover:bg-muted/30 transition-colors">
-      <div className="flex flex-col gap-1">
-        <span className="font-medium leading-none">{account.name}</span>
-        <span
-          className={`text-xs font-medium px-1.5 py-0.5 rounded-full w-fit ${getNatureColor(account.nature)}`}
-        >
-          {getNatureLabel(account.nature)}
-        </span>
-      </div>
-      <div className="flex items-center gap-3">
-        <span className="text-sm font-semibold tabular-nums">
-          {formatCurrency(account.balance)}
-        </span>
+    <div className="flex items-center justify-between rounded-md px-3 py-2 hover:bg-muted/30 transition-colors">
+      <span className="text-sm">{account.name}</span>
+      <div className="flex items-center gap-1">
+        <span className="mr-2 text-sm tabular-nums">{formatCurrency(account.balance)}</span>
+        <EditAccountSheet account={account} rubros={rubros} />
         <DeleteAccountForm id={account.id} />
       </div>
     </div>

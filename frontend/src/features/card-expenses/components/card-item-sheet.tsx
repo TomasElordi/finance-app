@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Pencil, Plus } from "lucide-react";
 import { Account } from "@/src/features/accounts/types/account";
+import AccountSelectItems from "@/src/features/accounts/components/account-select-items";
 import {
   Sheet,
   SheetContent,
@@ -337,11 +338,7 @@ export default function CardItemSheet({ accounts, people, year, month, item }: C
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Sin cuenta</SelectItem>
-                {accounts.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.name}
-                  </SelectItem>
-                ))}
+                <AccountSelectItems accounts={accounts} />
               </SelectContent>
             </Select>
           </Field>

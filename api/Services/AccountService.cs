@@ -15,7 +15,7 @@ public class AccountService(AppDbContext db) : IAccountService
     public async Task<List<AccountResponseDto>> GetAccountsAsync(Guid userId) =>
         await db.Accounts
             .Where(a => a.UserId == userId)
-            .OrderBy(a => a.Group!.Name).ThenBy(a => a.Name)
+            .OrderBy(a => a.Group.Name).ThenBy(a => a.Name)
             .Select(a => new AccountResponseDto
             {
                 Id = a.Id,
@@ -23,7 +23,7 @@ public class AccountService(AppDbContext db) : IAccountService
                 Nature = a.Nature,
                 Balance = a.Balance,
                 GroupId = a.GroupId,
-                GroupName = a.Group!.Name
+                GroupName = a.Group.Name
             })
             .ToListAsync();
 
@@ -199,11 +199,15 @@ public class AccountService(AppDbContext db) : IAccountService
         await using var tx = await db.Database.BeginTransactionAsync();
         await AccountLock.AcquireAsync(db, userId);
 
+        await BudgetLock.AcquireAsync(db, userId);
+
         var group = await db.AccountGroups.FirstOrDefaultAsync(g => g.Id == groupId && g.UserId == userId);
         if (group == null)
             return false;
         if (await db.Accounts.AnyAsync(a => a.GroupId == groupId))
             throw new ConflictException("Cannot delete a rubro that has accounts. Move them to another rubro or merge it.");
+        if (await db.Budgets.AnyAsync(b => b.GroupId == groupId))
+            throw new ConflictException("Cannot delete a rubro that has budgets. Delete them or merge the rubro into another one.");
 
         db.AccountGroups.Remove(group);
         await db.SaveChangesAsync();
@@ -211,7 +215,8 @@ public class AccountService(AppDbContext db) : IAccountService
         return true;
     }
 
-    // Moves every account of the source rubro into the target and deletes the source.
+    // Moves every account of the source rubro into the target, adds its budgets to the
+    // target's month by month, and deletes the source.
     public async Task<AccountGroupResponseDto> MergeGroupAsync(Guid userId, Guid sourceGroupId, Guid targetGroupId)
     {
         if (sourceGroupId == targetGroupId)
@@ -219,6 +224,7 @@ public class AccountService(AppDbContext db) : IAccountService
 
         await using var tx = await db.Database.BeginTransactionAsync();
         await AccountLock.AcquireAsync(db, userId);
+        await BudgetLock.AcquireAsync(db, userId);
 
         var source = await GetOwnGroupAsync(userId, sourceGroupId);
         var target = await GetOwnGroupAsync(userId, targetGroupId);
@@ -228,6 +234,25 @@ public class AccountService(AppDbContext db) : IAccountService
         await db.Accounts
             .Where(a => a.UserId == userId && a.GroupId == source.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(a => a.GroupId, target.Id));
+
+        var sourceBudgets = await db.Budgets.Where(b => b.GroupId == source.Id).ToListAsync();
+        var targetBudgets = await db.Budgets.Where(b => b.GroupId == target.Id).ToDictionaryAsync(b => (b.Year, b.Month));
+        foreach (var budget in sourceBudgets)
+        {
+            if (targetBudgets.TryGetValue((budget.Year, budget.Month), out var existing))
+            {
+                existing.Amount += budget.Amount;
+                Money.EnsureWithinLimit(existing.Amount, $"El presupuesto de {budget.Month:00}/{budget.Year} fusionado");
+                db.Budgets.Remove(budget);
+            }
+            else
+            {
+                budget.GroupId = target.Id;
+            }
+        }
+        // The removed and moved budgets are saved before the rubro goes, so its FK holds.
+        await db.SaveChangesAsync();
+
         db.AccountGroups.Remove(source);
         await db.SaveChangesAsync();
         await tx.CommitAsync();

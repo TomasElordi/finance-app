@@ -7,6 +7,6 @@ public class AccountResponseDto
     public required string Name { get; set; }
     public required NatureType Nature { get; set; }
     public required decimal Balance { get; set; }
-    public Guid? GroupId { get; set; }
-    public string? GroupName { get; set; }
+    public required Guid GroupId { get; set; }
+    public required string GroupName { get; set; }
 }

@@ -26,7 +26,7 @@ export default function BudgetBarChart({ items }: { items: BudgetSummaryItem[] }
   if (items.length === 0) return null;
 
   const data = items.map((item) => ({
-    name: item.accountName,
+    name: item.groupName,
     budgetedAmount: item.budgetedAmount,
     actualAmount: item.actualAmount,
   }));

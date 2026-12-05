@@ -60,11 +60,11 @@ public class ReportTests(ApiFactory api)
         var report = await IncomeStatementAsync(user, 2026, 3);
 
         Assert.Equal(2, report.Income.Count);
-        Assert.Equal(1000m, report.Income.Single(l => l.AccountId == chart.Salary.Id).Amount);
-        Assert.Equal("Bono", report.Income.Single(l => l.AccountId == bonus.Id).AccountName);
+        Assert.Equal(1000m, report.Income.Single(l => l.GroupId == chart.Salary.GroupId).Amount);
+        Assert.Equal("Bono", report.Income.Single(l => l.GroupId == bonus.GroupId).GroupName);
         Assert.Equal(2, report.Expenses.Count);
-        Assert.Equal(200m, report.Expenses.Single(l => l.AccountId == chart.Groceries.Id).Amount);
-        Assert.Equal(30.55m, report.Expenses.Single(l => l.AccountId == chart.Transport.Id).Amount);
+        Assert.Equal(200m, report.Expenses.Single(l => l.GroupId == chart.Groceries.GroupId).Amount);
+        Assert.Equal(30.55m, report.Expenses.Single(l => l.GroupId == chart.Transport.GroupId).Amount);
         Assert.Equal(1200m, report.TotalIncome);
         Assert.Equal(230.55m, report.TotalExpenses);
         Assert.Equal(969.45m, report.NetResult);
@@ -203,12 +203,12 @@ public class ReportTests(ApiFactory api)
         var report = await BalanceSheetAsync(user, 2026);
 
         Assert.Equal(2, report.Assets.Count);
-        Assert.Equal(5000m, report.Assets.Single(l => l.AccountId == bank.Id).Amount);
-        Assert.Equal(1000m, report.Assets.Single(l => l.AccountId == chart.Cash.Id).Amount);
+        Assert.Equal(5000m, report.Assets.Single(l => l.GroupId == bank.GroupId).Amount);
+        Assert.Equal(1000m, report.Assets.Single(l => l.GroupId == chart.Cash.GroupId).Amount);
         Assert.Equal(300m, Assert.Single(report.Liabilities).Amount);
-        Assert.Equal(5000m, report.Equity.Single(l => l.AccountId == chart.Capital.Id).Amount);
-        var unclosed = report.Equity.Single(l => l.AccountName == UnclosedResult);
-        Assert.Equal(Guid.Empty, unclosed.AccountId);
+        Assert.Equal(5000m, report.Equity.Single(l => l.GroupId == chart.Capital.GroupId).Amount);
+        var unclosed = report.Equity.Single(l => l.GroupName == UnclosedResult);
+        Assert.Equal(Guid.Empty, unclosed.GroupId);
         Assert.Equal(700m, unclosed.Amount);
         Assert.Equal(6000m, report.TotalAssets);
         Assert.Equal(300m, report.TotalLiabilities);
@@ -243,9 +243,9 @@ public class ReportTests(ApiFactory api)
 
         var after = await BalanceSheetAsync(user, month.Year);
 
-        Assert.Equal(600m, before.Equity.Single(l => l.AccountName == UnclosedResult).Amount);
-        Assert.DoesNotContain(after.Equity, l => l.AccountName == UnclosedResult);
-        Assert.Equal(600m, after.Equity.Single(l => l.AccountName == "Resultados Anteriores").Amount);
+        Assert.Equal(600m, before.Equity.Single(l => l.GroupName == UnclosedResult).Amount);
+        Assert.DoesNotContain(after.Equity, l => l.GroupName == UnclosedResult);
+        Assert.Equal(600m, after.Equity.Single(l => l.GroupName == "Resultados Anteriores").Amount);
         Assert.Equal(before.TotalEquity, after.TotalEquity);
         Assert.Equal(before.TotalAssets, after.TotalAssets);
         Assert.Equal(after.TotalAssets, after.TotalLiabilities + after.TotalEquity);
@@ -292,9 +292,9 @@ public class ReportTests(ApiFactory api)
         var report = await BalanceSheetAsync(user, 2026);
         var balances = (await user.GetAccountsAsync()).ToDictionary(a => a.Id, a => a.Balance);
 
-        Assert.Equal(balances[chart.Cash.Id], report.Assets.Single(l => l.AccountId == chart.Cash.Id).Amount);
-        Assert.Equal(balances[chart.Card.Id], report.Liabilities.Single(l => l.AccountId == chart.Card.Id).Amount);
-        Assert.Equal(balances[chart.Capital.Id], report.Equity.Single(l => l.AccountId == chart.Capital.Id).Amount);
+        Assert.Equal(balances[chart.Cash.Id], report.Assets.Single(l => l.GroupId == chart.Cash.GroupId).Amount);
+        Assert.Equal(balances[chart.Card.Id], report.Liabilities.Single(l => l.GroupId == chart.Card.GroupId).Amount);
+        Assert.Equal(balances[chart.Capital.Id], report.Equity.Single(l => l.GroupId == chart.Capital.GroupId).Amount);
     }
 
     [Theory]

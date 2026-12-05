@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useContext, useMemo } from "react";
+import { accountLabel } from "@/src/features/accounts/utils/group-accounts";
 import { Account } from "../../accounts/types/account";
 
 const AccountsContext = createContext<{
@@ -15,7 +16,7 @@ export function AccountProvider({
   children: React.ReactNode;
 }) {
   const accountsMap = useMemo(
-    () => Object.fromEntries(accounts.map((a: Account) => [a.id, a.name])),
+    () => Object.fromEntries(accounts.map((a: Account) => [a.id, accountLabel(a)])),
     [accounts],
   );
   return (

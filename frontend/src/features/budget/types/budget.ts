@@ -1,7 +1,8 @@
 export interface Budget {
   id: string;
-  accountId: string;
-  accountName: string;
+  // Expense rubro
+  groupId: string;
+  groupName: string;
   year: number;
   month: number;
   amount: number;

@@ -24,7 +24,7 @@ describe("expensesHref", () => {
   });
 
   it("adds the account when given", () => {
-    expect(expensesHref(2026, 1, "abc")).toBe("?year=2026&month=1&account=abc");
+    expect(expensesHref(2026, 1, "abc")).toBe("?year=2026&month=1&rubro=abc");
   });
 
   it("omits an empty account", () => {
@@ -32,6 +32,6 @@ describe("expensesHref", () => {
   });
 
   it("encodes the account id", () => {
-    expect(expensesHref(2026, 1, "a&b=c")).toBe("?year=2026&month=1&account=a%26b%3Dc");
+    expect(expensesHref(2026, 1, "a&b=c")).toBe("?year=2026&month=1&rubro=a%26b%3Dc");
   });
 });

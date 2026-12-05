@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Account } from "@/src/features/accounts/types/account";
+import AccountSelectItems from "@/src/features/accounts/components/account-select-items";
 import { EntryLine } from "@/src/features/entries/types/entry";
 import { Input } from "@/src/shared/components/ui/input";
 import { Button } from "@/src/shared/components/ui/button";
@@ -107,11 +108,7 @@ export default function EntryLinesFields({
                 <SelectValue placeholder="Seleccionar cuenta" />
               </SelectTrigger>
               <SelectContent>
-                {accounts.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.name}
-                  </SelectItem>
-                ))}
+                <AccountSelectItems accounts={accounts} />
               </SelectContent>
             </Select>
 

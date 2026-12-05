@@ -14,7 +14,7 @@ namespace api.Tests.Integration.Budget;
 [Collection(ApiCollection.Name)]
 public class BudgetMcpTests(ApiFactory api)
 {
-    private static BudgetInput In(Guid accountId, decimal amount) => new() { AccountId = accountId, Amount = amount };
+    private static BudgetInput In(Guid groupId, decimal amount) => new() { GroupId = groupId, Amount = amount };
 
     [Fact]
     public async Task SetBudgets_Valid_CreatesThenReplacesAmounts()
@@ -23,14 +23,14 @@ public class BudgetMcpTests(ApiFactory api)
         var chart = await user.CreateChartAsync();
         using var mcp = new McpSession(api, user.Id);
 
-        var created = Assert.IsType<List<BudgetResponseDto>>(await mcp.Budgets.SetBudgets(2026, 3, [In(chart.Groceries.Id, 400), In(chart.Transport.Id, 100)]));
-        var updated = Assert.IsType<List<BudgetResponseDto>>(await mcp.Budgets.SetBudgets(2026, 3, [In(chart.Groceries.Id, 450)]));
+        var created = Assert.IsType<List<BudgetResponseDto>>(await mcp.Budgets.SetBudgets(2026, 3, [In(chart.Groceries.GroupId, 400), In(chart.Transport.GroupId, 100)]));
+        var updated = Assert.IsType<List<BudgetResponseDto>>(await mcp.Budgets.SetBudgets(2026, 3, [In(chart.Groceries.GroupId, 450)]));
 
         Assert.Equal(2, created.Count);
-        Assert.Equal(created.Single(b => b.AccountId == chart.Groceries.Id).Id, updated.Single().Id);
+        Assert.Equal(created.Single(b => b.GroupId == chart.Groceries.GroupId).Id, updated.Single().Id);
         var budgets = await GetBudgetsAsync(user, 2026, 3);
-        Assert.Equal(450m, budgets.Single(b => b.AccountId == chart.Groceries.Id).Amount);
-        Assert.Equal(100m, budgets.Single(b => b.AccountId == chart.Transport.Id).Amount);
+        Assert.Equal(450m, budgets.Single(b => b.GroupId == chart.Groceries.GroupId).Amount);
+        Assert.Equal(100m, budgets.Single(b => b.GroupId == chart.Transport.GroupId).Amount);
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class BudgetMcpTests(ApiFactory api)
         var chart = await user.CreateChartAsync();
         using var mcp = new McpSession(api, user.Id);
 
-        var result = await mcp.Budgets.SetBudgets(2026, 3, [In(chart.Groceries.Id, 1), In(chart.Groceries.Id, 2)]);
+        var result = await mcp.Budgets.SetBudgets(2026, 3, [In(chart.Groceries.GroupId, 1), In(chart.Groceries.GroupId, 2)]);
 
         Assert.StartsWith("Validation error:", Assert.IsType<string>(result));
         Assert.Empty(await GetBudgetsAsync(user, 2026, 3));
@@ -58,15 +58,15 @@ public class BudgetMcpTests(ApiFactory api)
         var chart = await user.CreateChartAsync();
         var (year, month, items) = scenario switch
         {
-            "negative amount" => (2026, 3, new[] { (chart.Groceries.Id, -1m) }),
-            "month 0" => (2026, 0, [(chart.Groceries.Id, 1m)]),
-            "month 13" => (2026, 13, [(chart.Groceries.Id, 1m)]),
-            "year 1999" => (1999, 3, [(chart.Groceries.Id, 1m)]),
-            "year 2101" => (2101, 3, [(chart.Groceries.Id, 1m)]),
+            "negative amount" => (2026, 3, new[] { (chart.Groceries.GroupId, -1m) }),
+            "month 0" => (2026, 0, [(chart.Groceries.GroupId, 1m)]),
+            "month 13" => (2026, 13, [(chart.Groceries.GroupId, 1m)]),
+            "year 1999" => (1999, 3, [(chart.Groceries.GroupId, 1m)]),
+            "year 2101" => (2101, 3, [(chart.Groceries.GroupId, 1m)]),
             "empty" => (2026, 3, []),
-            "income account" => (2026, 3, [(chart.Salary.Id, 1m)]),
+            "income account" => (2026, 3, [(chart.Salary.GroupId, 1m)]),
             "unknown account" => (2026, 3, [(Guid.NewGuid(), 1m)]),
-            "other user's account" => (2026, 3, [(otherAccount.Id, 1m)]),
+            "other user's account" => (2026, 3, [(otherAccount.GroupId, 1m)]),
             _ => throw new ArgumentOutOfRangeException(nameof(scenario)),
         };
         using var mcp = new McpSession(api, user.Id);
@@ -84,16 +84,16 @@ public class BudgetMcpTests(ApiFactory api)
     {
         var a = await api.CreateUserAsync();
         var chartA = await a.CreateChartAsync();
-        await UpsertAsync(a, Item(chartA.Groceries.Id, 2026, 3, 500));
+        await UpsertAsync(a, Item(chartA.Groceries.GroupId, 2026, 3, 500));
         var b = await api.CreateUserAsync();
         var chartB = await b.CreateChartAsync();
-        await UpsertAsync(b, Item(chartB.Groceries.Id, 2026, 3, 70), Item(chartB.Groceries.Id, 2026, 4, 80));
+        await UpsertAsync(b, Item(chartB.Groceries.GroupId, 2026, 3, 70), Item(chartB.Groceries.GroupId, 2026, 4, 80));
         using var mcp = new McpSession(api, b.Id);
 
         var rows = Assert.IsType<List<BudgetResponseDto>>(await mcp.Budgets.ListBudgets(2026, 3));
 
         var row = Assert.Single(rows);
-        Assert.Equal(chartB.Groceries.Id, row.AccountId);
+        Assert.Equal(chartB.Groceries.GroupId, row.GroupId);
         Assert.Equal(70m, row.Amount);
     }
 
@@ -112,11 +112,11 @@ public class BudgetMcpTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task GetBudget_ReturnsOverviewAndPerAccountStatusMatchingRest()
+    public async Task GetBudget_ReturnsOverviewAndPerRubroStatusMatchingRest()
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 200));
+        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 200));
         await user.CreateEntryAsync(Utc(2026, 3, 1), Dr(chart.Cash.Id, 1000), Cr(chart.Salary.Id, 1000));
         await user.CreateEntryAsync(Utc(2026, 3, 2), Dr(chart.Groceries.Id, 50), Cr(chart.Cash.Id, 50));
         using var mcp = new McpSession(api, user.Id);
@@ -128,12 +128,13 @@ public class BudgetMcpTests(ApiFactory api)
         Assert.Equal(2026, json.GetProperty("year").GetInt32());
         Assert.Equal(3, json.GetProperty("month").GetInt32());
         var overview = json.GetProperty("overview").Deserialize<BudgetOverviewDto>(Json.Options)!;
-        var accounts = json.GetProperty("accounts").Deserialize<List<BudgetSummaryItemDto>>(Json.Options)!;
+        var rubros = json.GetProperty("rubros").Deserialize<List<BudgetSummaryItemDto>>(Json.Options)!;
         Assert.Equal(200m, overview.TotalBudgeted);
         Assert.Equal(50m, overview.TotalActual);
         Assert.Equal(1000m, overview.TotalIncome);
-        var item = Assert.Single(accounts);
+        var item = Assert.Single(rubros);
         Assert.Equal(25m, item.Percentage);
+        Assert.Equal(50m, Assert.Single(item.Accounts).Amount);
 
         var restSummary = await (await user.Client.GetAsync("/api/budget/summary?year=2026&month=3")).ReadData<List<BudgetSummaryItemDto>>();
         Assert.Equal(restSummary.Single().ActualAmount, item.ActualAmount);
@@ -144,7 +145,7 @@ public class BudgetMcpTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 300));
+        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 300));
 
         object first, second;
         using (var mcp = new McpSession(api, user.Id)) first = await mcp.Budgets.ReplicatePreviousBudget(2026, 4);
@@ -160,10 +161,10 @@ public class BudgetMcpTests(ApiFactory api)
     {
         var a = await api.CreateUserAsync();
         var chartA = await a.CreateChartAsync();
-        var budgetA = (await (await UpsertAsync(a, Item(chartA.Groceries.Id, 2026, 3, 500))).ReadData<List<BudgetResponseDto>>()).Single();
+        var budgetA = (await (await UpsertAsync(a, Item(chartA.Groceries.GroupId, 2026, 3, 500))).ReadData<List<BudgetResponseDto>>()).Single();
         var b = await api.CreateUserAsync();
         var chartB = await b.CreateChartAsync();
-        var budgetB = (await (await UpsertAsync(b, Item(chartB.Groceries.Id, 2026, 3, 5))).ReadData<List<BudgetResponseDto>>()).Single();
+        var budgetB = (await (await UpsertAsync(b, Item(chartB.Groceries.GroupId, 2026, 3, 5))).ReadData<List<BudgetResponseDto>>()).Single();
         using var mcp = new McpSession(api, b.Id);
 
         var foreign = Assert.IsType<string>(await mcp.Budgets.DeleteBudget(budgetA.Id));

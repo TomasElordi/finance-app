@@ -1,10 +1,10 @@
-import { ReportLine } from "./report-line";
+import { ReportGroupLine } from "./report-line";
 
 export interface BalanceSheet {
   year: number;
-  assets: ReportLine[];
-  liabilities: ReportLine[];
-  equity: ReportLine[];
+  assets: ReportGroupLine[];
+  liabilities: ReportGroupLine[];
+  equity: ReportGroupLine[];
   totalAssets: number;
   totalLiabilities: number;
   totalEquity: number;
