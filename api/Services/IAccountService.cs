@@ -6,5 +6,12 @@ public interface IAccountService
 {
     Task<List<AccountResponseDto>> GetAccountsAsync(Guid userId);
     Task<AccountResponseDto> CreateAccountAsync(Guid userId, PostAccountRequestDto dto);
+    Task<AccountResponseDto> UpdateAccountAsync(Guid userId, Guid accountId, PutAccountRequestDto dto);
     Task<bool> DeleteAccountAsync(Guid userId, Guid accountId);
+
+    Task<List<AccountGroupResponseDto>> GetGroupsAsync(Guid userId);
+    Task<AccountGroupResponseDto> CreateGroupAsync(Guid userId, PostAccountGroupRequestDto dto);
+    Task<AccountGroupResponseDto> RenameGroupAsync(Guid userId, Guid groupId, PutAccountGroupRequestDto dto);
+    Task<bool> DeleteGroupAsync(Guid userId, Guid groupId);
+    Task<AccountGroupResponseDto> MergeGroupAsync(Guid userId, Guid sourceGroupId, Guid targetGroupId);
 }

@@ -35,6 +35,10 @@ namespace api.Migrations
                         .HasColumnType("numeric")
                         .HasColumnName("balance");
 
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
@@ -51,10 +55,43 @@ namespace api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_accounts");
 
+                    b.HasIndex("GroupId")
+                        .HasDatabaseName("ix_accounts_group_id");
+
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_accounts_user_id");
 
                     b.ToTable("accounts", (string)null);
+                });
+
+            modelBuilder.Entity("api.Models.AccountGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Nature")
+                        .HasColumnType("integer")
+                        .HasColumnName("nature");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_account_groups");
+
+                    b.HasIndex("UserId", "Nature")
+                        .HasDatabaseName("ix_account_groups_user_id_nature");
+
+                    b.ToTable("account_groups", (string)null);
                 });
 
             modelBuilder.Entity("api.Models.Budget", b =>
@@ -1195,12 +1232,32 @@ namespace api.Migrations
 
             modelBuilder.Entity("api.Models.Account", b =>
                 {
+                    b.HasOne("api.Models.AccountGroup", "Group")
+                        .WithMany("Accounts")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_accounts_account_groups_group_id");
+
                     b.HasOne("api.Models.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_accounts_users_user_id");
+
+                    b.Navigation("Group");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("api.Models.AccountGroup", b =>
+                {
+                    b.HasOne("api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_account_groups_users_user_id");
 
                     b.Navigation("User");
                 });
@@ -1586,6 +1643,11 @@ namespace api.Migrations
                     b.Navigation("Group");
 
                     b.Navigation("ToUser");
+                });
+
+            modelBuilder.Entity("api.Models.AccountGroup", b =>
+                {
+                    b.Navigation("Accounts");
                 });
 
             modelBuilder.Entity("api.Models.Entry", b =>

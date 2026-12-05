@@ -22,6 +22,24 @@ public static class AccountingApi
         return await response.ReadData<AccountResponseDto>();
     }
 
+    public static async Task<AccountGroupResponseDto> CreateGroupAsync(this TestUser user, string name, NatureType nature)
+    {
+        var response = await user.Client.PostJson("/api/account-group", new { name, nature });
+        return await response.ReadData<AccountGroupResponseDto>();
+    }
+
+    public static async Task<AccountResponseDto> CreateAccountAsync(this TestUser user, string name, NatureType nature, Guid groupId)
+    {
+        var response = await user.Client.PostJson("/api/account", new { name, nature, groupId });
+        return await response.ReadData<AccountResponseDto>();
+    }
+
+    public static async Task<List<AccountGroupResponseDto>> GetGroupsAsync(this TestUser user)
+    {
+        var response = await user.Client.GetAsync("/api/account-group");
+        return (await response.ReadData<GetAccountGroupsResponseDto>()).Groups.ToList();
+    }
+
     public static async Task<List<AccountResponseDto>> GetAccountsAsync(this TestUser user)
     {
         var response = await user.Client.GetAsync("/api/account");
@@ -97,11 +115,17 @@ public sealed class McpSession : IDisposable
         var accessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = principal } };
         var sp = _scope.ServiceProvider;
         Entries = new EntryTools(sp.GetRequiredService<IEntryService>(), sp.GetRequiredService<IAccountService>(), accessor);
+        Groups = new AccountGroupTools(sp.GetRequiredService<IAccountService>(), accessor);
         Budgets = new BudgetTools(sp.GetRequiredService<IBudgetService>(), accessor, clock ?? TimeProvider.System);
         Reports = new ReportTools(sp.GetRequiredService<IReportService>(), accessor, clock ?? TimeProvider.System);
     }
 
     public EntryTools Entries { get; }
+    public AccountGroupTools Groups { get; }
+
+    // Creates a rubro with a unique name through MCP and returns its id.
+    public async Task<Guid> NewGroupIdAsync(NatureType nature) =>
+        Assert.IsType<AccountGroupResponseDto>(await Groups.CreateAccountGroup($"Rubro {Guid.NewGuid():N}", nature)).Id;
     public BudgetTools Budgets { get; }
     public ReportTools Reports { get; }
 

@@ -43,7 +43,7 @@ public class EntryMcpTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         using var mcp = new McpSession(api, user.Id);
 
-        var result = await mcp.Entries.CreateAccount("  Banco  ", NatureType.Asset);
+        var result = await mcp.Entries.CreateAccount("  Banco  ", NatureType.Asset, await mcp.NewGroupIdAsync(NatureType.Asset));
 
         var account = Assert.IsType<AccountResponseDto>(result);
         Assert.Equal("Banco", account.Name);
@@ -59,7 +59,7 @@ public class EntryMcpTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         using var mcp = new McpSession(api, user.Id);
 
-        var result = await mcp.Entries.CreateAccount(name!, NatureType.Asset);
+        var result = await mcp.Entries.CreateAccount(name!, NatureType.Asset, await mcp.NewGroupIdAsync(NatureType.Asset));
 
         Assert.StartsWith("Validation error:", Assert.IsType<string>(result));
         Assert.Empty(await user.GetAccountsAsync());
@@ -71,7 +71,7 @@ public class EntryMcpTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         using var mcp = new McpSession(api, user.Id);
 
-        var result = await mcp.Entries.CreateAccount(new string('a', 101), NatureType.Asset);
+        var result = await mcp.Entries.CreateAccount(new string('a', 101), NatureType.Asset, await mcp.NewGroupIdAsync(NatureType.Asset));
 
         Assert.StartsWith("Validation error:", Assert.IsType<string>(result));
     }
@@ -83,7 +83,7 @@ public class EntryMcpTests(ApiFactory api)
         await user.CreateAccountAsync("Supermercado", NatureType.Expense);
         using var mcp = new McpSession(api, user.Id);
 
-        var result = await mcp.Entries.CreateAccount("SUPERMERCADO", NatureType.Expense);
+        var result = await mcp.Entries.CreateAccount("SUPERMERCADO", NatureType.Expense, await mcp.NewGroupIdAsync(NatureType.Expense));
 
         Assert.StartsWith("Conflict:", Assert.IsType<string>(result));
         Assert.Single(await user.GetAccountsAsync());
@@ -97,7 +97,7 @@ public class EntryMcpTests(ApiFactory api)
         await a.CreateAccountAsync("Caja", NatureType.Asset);
         using var mcp = new McpSession(api, b.Id);
 
-        var result = await mcp.Entries.CreateAccount("Caja", NatureType.Asset);
+        var result = await mcp.Entries.CreateAccount("Caja", NatureType.Asset, await mcp.NewGroupIdAsync(NatureType.Asset));
 
         Assert.IsType<AccountResponseDto>(result);
     }
@@ -109,7 +109,7 @@ public class EntryMcpTests(ApiFactory api)
         await user.CreateAccountAsync("Caja", NatureType.Asset);
         using var mcp = new McpSession(api, user.Id);
 
-        var viaMcp = await mcp.Entries.CreateAccount("Caja", NatureType.Asset);
+        var viaMcp = await mcp.Entries.CreateAccount("Caja", NatureType.Asset, await mcp.NewGroupIdAsync(NatureType.Asset));
         var viaRest = await user.Client.PostJson("/api/account", new { name = "Caja", nature = NatureType.Asset });
 
         Assert.StartsWith("Conflict:", Assert.IsType<string>(viaMcp));

@@ -10,6 +10,7 @@ public class AppDbContext : DbContext
 
     public DbSet<User> Users { get; set; }
     public DbSet<Account> Accounts { get; set; }
+    public DbSet<AccountGroup> AccountGroups { get; set; }
     public DbSet<Entry> Entries { get; set; }
     public DbSet<EntryLine> EntryLines { get; set; }
     public DbSet<RefreshToken> RefreshToken { get; set; }
@@ -42,6 +43,14 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<User>()
             .HasIndex(u => u.Email)
             .IsUnique();
+
+        modelBuilder.Entity<AccountGroup>(e =>
+        {
+            e.Property(g => g.Name).HasMaxLength(100);
+            e.HasIndex(g => new { g.UserId, g.Nature });
+            // A rubro with accounts can't be deleted (checked in AccountService).
+            e.HasMany(g => g.Accounts).WithOne(a => a.Group).HasForeignKey(a => a.GroupId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         modelBuilder.Entity<Budget>()
             .HasIndex(b => new { b.UserId, b.AccountId, b.Year, b.Month })

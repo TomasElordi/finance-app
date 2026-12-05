@@ -22,6 +22,11 @@ public class AccountController(IAccountService accountService) : ApiControllerBa
     public async Task<IActionResult> Post([FromBody] PostAccountRequestDto dto) =>
         Ok(ApiResponse<AccountResponseDto>.Ok(await accountService.CreateAccountAsync(UserId, dto)));
 
+    [HttpPut("{id}")]
+    [ProducesResponseType(typeof(ApiResponse<AccountResponseDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Put([FromRoute] Guid id, [FromBody] PutAccountRequestDto dto) =>
+        Ok(ApiResponse<AccountResponseDto>.Ok(await accountService.UpdateAccountAsync(UserId, id, dto)));
+
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete([FromRoute] Guid id) =>
         await accountService.DeleteAccountAsync(UserId, id)
