@@ -1,4 +1,4 @@
-import { Account } from "@/src/features/accounts/types/account";
+import { AccountGroup } from "@/src/features/accounts/types/account";
 import { Budget } from "../types/budget";
 import { BudgetSummaryItem } from "../types/period-summary";
 import { BudgetOverview } from "../types/period-overview";
@@ -10,7 +10,7 @@ import ReplicateBudgetButton from "./replicate-budget-button";
 import { Target } from "lucide-react";
 
 interface BudgetViewProps {
-  accounts: Account[];
+  groups: AccountGroup[];
   budgets: Budget[];
   summary: BudgetSummaryItem[];
   overview: BudgetOverview;
@@ -20,7 +20,7 @@ interface BudgetViewProps {
 }
 
 export default function BudgetView({
-  accounts,
+  groups,
   budgets,
   summary,
   overview,
@@ -38,7 +38,7 @@ export default function BudgetView({
         <div className="flex items-center gap-3">
           <PeriodSelector year={year} month={month} />
           <BudgetSheet
-            accounts={accounts}
+            groups={groups}
             budgets={budgets}
             year={year}
             month={month}
@@ -59,7 +59,7 @@ export default function BudgetView({
           <div className="flex flex-col gap-1">
             <p className="font-medium">No hay presupuesto para este período</p>
             <p className="text-sm text-muted-foreground">
-              Definí cuánto querés gastar en cada categoría y seguí tu progreso.
+              Definí cuánto querés gastar en cada rubro y seguí tu progreso.
             </p>
           </div>
           {canReplicate && <ReplicateBudgetButton year={year} month={month} />}

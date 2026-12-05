@@ -1,0 +1,30 @@
+import { serverFetch } from "@/src/shared/lib/api";
+import { ApiResponse } from "@/src/shared/types/api";
+import { ActionState } from "@/src/shared/types/action-state";
+import { revalidateTag, refresh } from "next/cache";
+
+// Sends a change to accounts or rubros and refreshes everything that shows them: rubros
+// regroup reports and budgets too.
+export async function sendAccountChange(path: string, method: "POST" | "PUT" | "DELETE", body?: unknown): Promise<ActionState> {
+  try {
+    const response = await serverFetch<ApiResponse<unknown>>(path, {
+      method,
+      auth: true,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+    if (response && !response.success) {
+      return { status: "error", message: response.message, errors: {} };
+    }
+
+    for (const tag of ["accounts", "budgets", "budget-summary", "reports"]) revalidateTag(tag, {});
+    refresh();
+    return { status: "success" };
+  } catch {
+    return { status: "error", message: "Error de conexión", errors: {} };
+  }
+}
+
+export function invalid(message: string): ActionState {
+  return { status: "error", message, errors: {} };
+}

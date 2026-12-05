@@ -10,7 +10,7 @@ export default function BudgetCharts({ items }: { items: BudgetSummaryItem[] }) 
         <BudgetBarChart items={items} />
       </div>
       <div>
-        <h2 className="text-lg font-semibold mb-4">Progreso por cuenta</h2>
+        <h2 className="text-lg font-semibold mb-4">Progreso por rubro</h2>
         <BudgetProgressCards items={items} />
       </div>
     </div>

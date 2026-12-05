@@ -5,24 +5,24 @@ import { session } from "@/src/shared/lib/session";
 
 async function fetchAccountMovements(
   token: string,
-  accountId: string,
+  groupId: string,
   year: number,
   month: number,
 ): Promise<AccountMovement[]> {
   "use cache";
   cacheTag("reports");
   return fetchApiData<AccountMovement[]>(
-    `/report/account-movements?accountId=${encodeURIComponent(accountId)}&year=${year}&month=${month}`,
+    `/report/account-movements?groupId=${encodeURIComponent(groupId)}&year=${year}&month=${month}`,
     token,
   );
 }
 
 export async function getAccountMovements(
-  accountId: string,
+  groupId: string,
   year: number,
   month: number,
 ): Promise<AccountMovement[]> {
   const token = await session.getAccessToken();
   if (!token) return [];
-  return fetchAccountMovements(token, accountId, year, month);
+  return fetchAccountMovements(token, groupId, year, month);
 }

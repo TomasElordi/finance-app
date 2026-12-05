@@ -6,8 +6,8 @@ export function monthLabel(year: number, month: number, style: "long" | "short" 
   return label.replace(".", "");
 }
 
-export function expensesHref(year: number, month: number, accountId?: string): string {
+export function expensesHref(year: number, month: number, groupId?: string): string {
   const params = new URLSearchParams({ year: String(year), month: String(month) });
-  if (accountId) params.set("account", accountId);
+  if (groupId) params.set("rubro", groupId);
   return `?${params.toString()}`;
 }

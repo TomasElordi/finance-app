@@ -26,10 +26,10 @@ interface ExpenseTrendChartProps {
   data: MonthlyAmount[];
   year: number;
   month: number;
-  accountId?: string;
+  groupId?: string;
 }
 
-export default function ExpenseTrendChart({ data, year, month, accountId }: ExpenseTrendChartProps) {
+export default function ExpenseTrendChart({ data, year, month, groupId }: ExpenseTrendChartProps) {
   const router = useRouter();
 
   const rows = data.map((d) => ({
@@ -66,7 +66,7 @@ export default function ExpenseTrendChart({ data, year, month, accountId }: Expe
           className="cursor-pointer"
           onClick={(_, index) => {
             const row = rows[index];
-            router.push(expensesHref(row.year, row.month, accountId), { scroll: false });
+            router.push(expensesHref(row.year, row.month, groupId), { scroll: false });
           }}
         >
           {rows.map((row) => (

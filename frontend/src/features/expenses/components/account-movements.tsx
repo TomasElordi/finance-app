@@ -2,7 +2,13 @@ import { formatCurrency } from "@/src/features/accounts/utils/format";
 import { formatEntryDate } from "@/src/features/entries/utils/entry-date";
 import { AccountMovement } from "../types/expenses";
 
-export default function AccountMovements({ movements }: { movements: AccountMovement[] }) {
+interface AccountMovementsProps {
+  movements: AccountMovement[];
+  // A rubro with several accounts names the account of each movement.
+  showAccount?: boolean;
+}
+
+export default function AccountMovements({ movements, showAccount = false }: AccountMovementsProps) {
   if (movements.length === 0) {
     return <p className="text-sm text-muted-foreground py-4">Sin movimientos en el período.</p>;
   }
@@ -18,6 +24,7 @@ export default function AccountMovements({ movements }: { movements: AccountMove
               <span className="truncate font-medium">{m.entryTitle}</span>
               <span className="text-xs text-muted-foreground">
                 {formatEntryDate(m.date)}
+                {showAccount && ` · ${m.accountName}`}
                 {isRefund && " · Reintegro"}
               </span>
             </div>

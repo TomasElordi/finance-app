@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Account } from "@/src/features/accounts/types/account";
+import { AccountGroup } from "@/src/features/accounts/types/account";
 import { Budget } from "../types/budget";
 import { upsertBudgetsAction } from "../actions/upsert-budgets";
 import {
@@ -17,7 +17,7 @@ import { Separator } from "@/src/shared/components/ui/separator";
 import { Pencil, Plus } from "lucide-react";
 
 interface BudgetSheetProps {
-  accounts: Account[];
+  groups: AccountGroup[];
   budgets: Budget[];
   year: number;
   month: number;
@@ -25,18 +25,21 @@ interface BudgetSheetProps {
 }
 
 export default function BudgetSheet({
-  accounts,
+  groups,
   budgets,
   year,
   month,
   hasExistingBudgets,
 }: BudgetSheetProps) {
-  const expenseAccounts = accounts.filter((a) => a.nature === "Expense");
+  // Budgets are per expense rubro: each covers the spending of all its accounts.
+  const expenseRubros = groups
+    .filter((g) => g.nature === "Expense")
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
 
   function amountsFromBudgets() {
     return Object.fromEntries(
-      expenseAccounts.map((a) => {
-        const existing = budgets.find((b) => b.accountId === a.id);
+      expenseRubros.map((a) => {
+        const existing = budgets.find((b) => b.groupId === a.id);
         return [a.id, existing ? String(existing.amount) : ""];
       }),
     );
@@ -60,10 +63,10 @@ export default function BudgetSheet({
   function handleSave() {
     setError(null);
 
-    const items = expenseAccounts
+    const items = expenseRubros
       .filter((a) => amounts[a.id] !== "" && Number(amounts[a.id]) >= 0)
       .map((a) => ({
-        accountId: a.id,
+        groupId: a.id,
         year,
         month,
         amount: Number(amounts[a.id]),
@@ -101,27 +104,27 @@ export default function BudgetSheet({
           <SheetTitle>Presupuesto mensual</SheetTitle>
         </SheetHeader>
         <div className="flex flex-col gap-3 p-4">
-          {expenseAccounts.length === 0 ? (
+          {expenseRubros.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No tenés cuentas de tipo Egreso. Creá una desde la sección Cuentas.
+              No tenés rubros de gastos. Creá uno desde la sección Cuentas.
             </p>
           ) : (
             <>
-              {expenseAccounts.map((account) => (
+              {expenseRubros.map((rubro) => (
                 <div
-                  key={account.id}
+                  key={rubro.id}
                   className="flex items-center gap-4 rounded-lg border bg-card px-4 py-3"
                 >
-                  <span className="flex-1 text-sm font-medium">{account.name}</span>
+                  <span className="flex-1 text-sm font-medium">{rubro.name}</span>
                   <Input
                     type="number"
                     min="0"
                     step="0.01"
                     placeholder="0.00"
                     className="w-32 text-right tabular-nums"
-                    value={amounts[account.id]}
+                    value={amounts[rubro.id]}
                     onChange={(e) =>
-                      setAmounts((prev) => ({ ...prev, [account.id]: e.target.value }))
+                      setAmounts((prev) => ({ ...prev, [rubro.id]: e.target.value }))
                     }
                   />
                 </div>

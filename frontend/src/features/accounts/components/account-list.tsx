@@ -1,18 +1,29 @@
-import { Account } from "../types/account";
-import { getNatureOrder } from "../utils/nature";
-import AccountCard from "./account-card";
+import { Account, AccountGroup } from "../types/account";
+import { groupAccountsByRubro } from "../utils/group-accounts";
+import { getNatureColor, getNatureLabel } from "../utils/nature";
+import RubroCard from "./rubro-card";
 
-export default function AccountList({ accounts }: { accounts: Account[] }) {
-  const sorted = [...accounts].sort((a, b) => {
-    const orderDiff = getNatureOrder(a.nature) - getNatureOrder(b.nature);
-    return orderDiff !== 0 ? orderDiff : a.name.localeCompare(b.name, "es");
-  });
+export default function AccountList({ accounts, groups }: { accounts: Account[]; groups: AccountGroup[] }) {
+  const rubros = groupAccountsByRubro(accounts, groups);
+  const natures = [...new Set(rubros.map((r) => r.nature))];
 
   return (
-    <div className="flex flex-col gap-2">
-      {sorted.map((account) => (
-        <AccountCard key={account.id} account={account} />
-      ))}
+    <div className="flex flex-col gap-6">
+      {natures.map((nature) => {
+        const sameNature = rubros.filter((r) => r.nature === nature);
+        return (
+          <section key={nature} className="flex flex-col gap-2">
+            <span className={`text-xs font-medium px-2 py-0.5 rounded-full w-fit ${getNatureColor(nature)}`}>
+              {getNatureLabel(nature)}
+            </span>
+            <div className="grid gap-3 md:grid-cols-2">
+              {sameNature.map((rubro) => (
+                <RubroCard key={rubro.id} rubro={rubro} sameNature={sameNature} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

@@ -28,9 +28,9 @@ export default function BudgetProgressCards({ items }: { items: BudgetSummaryIte
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((item) => (
-        <Card key={item.accountId}>
+        <Card key={item.groupId}>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">{item.accountName}</CardTitle>
+            <CardTitle className="text-sm font-medium">{item.groupName}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div className="flex justify-between text-sm">
@@ -52,6 +52,16 @@ export default function BudgetProgressCards({ items }: { items: BudgetSummaryIte
                 {item.percentage.toFixed(1)}%
               </span>
             </div>
+            {item.accounts.length > 1 && (
+              <ul className="flex flex-col gap-1 border-t pt-2 text-xs text-muted-foreground">
+                {item.accounts.map((a) => (
+                  <li key={a.accountId} className="flex justify-between gap-2">
+                    <span className="truncate">{a.accountName}</span>
+                    <span className="tabular-nums">{formatCurrency(a.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
       ))}

@@ -1,10 +1,10 @@
-import { ReportLine } from "./report-line";
+import { ReportGroupLine } from "./report-line";
 
 export interface IncomeStatement {
   year: number;
   month: number;
-  income: ReportLine[];
-  expenses: ReportLine[];
+  income: ReportGroupLine[];
+  expenses: ReportGroupLine[];
   totalIncome: number;
   totalExpenses: number;
   netResult: number;
