@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expensesHref, monthLabel } from "./month-label";
+import { monthLabel } from "./month-label";
 
 describe("monthLabel", () => {
   it("returns the long Spanish month name by default", () => {
@@ -15,23 +15,5 @@ describe("monthLabel", () => {
       expect(label.length).toBeLessThanOrEqual(4);
     }
     expect(monthLabel(2026, 3, "short")).toBe("mar");
-  });
-});
-
-describe("expensesHref", () => {
-  it("builds a query string with year and month", () => {
-    expect(expensesHref(2026, 11)).toBe("?year=2026&month=11");
-  });
-
-  it("adds the account when given", () => {
-    expect(expensesHref(2026, 1, "abc")).toBe("?year=2026&month=1&rubro=abc");
-  });
-
-  it("omits an empty account", () => {
-    expect(expensesHref(2026, 1, "")).toBe("?year=2026&month=1");
-  });
-
-  it("encodes the account id", () => {
-    expect(expensesHref(2026, 1, "a&b=c")).toBe("?year=2026&month=1&rubro=a%26b%3Dc");
   });
 });

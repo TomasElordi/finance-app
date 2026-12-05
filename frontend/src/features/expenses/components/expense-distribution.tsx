@@ -1,42 +1,53 @@
 import Link from "next/link";
-import { ReportGroupLine } from "@/src/features/reports/types/report-line";
-import { hasBreakdown } from "@/src/features/reports/utils/rubro-line";
+import { ReportLine } from "@/src/features/reports/types/report-line";
 import { formatCurrency } from "@/src/features/accounts/utils/format";
 import { cn } from "@/src/shared/lib/utils";
-import { expensesHref } from "../utils/month-label";
+import { ExpensesView, expensesHref } from "../utils/expenses-filter";
+
+// One bar of the distribution: a rubro (with its accounts, when it has several) or an account
+// (with its rubro's name).
+export interface DistributionItem {
+  id: string;
+  name: string;
+  detail?: string;
+  amount: number;
+  breakdown?: ReportLine[];
+}
 
 interface ExpenseDistributionProps {
-  lines: ReportGroupLine[];
+  items: DistributionItem[];
   total: number;
   year: number;
   month: number;
-  selectedGroupId?: string;
+  view: ExpensesView;
+  selectedId?: string;
 }
 
 export default function ExpenseDistribution({
-  lines,
+  items,
   total,
   year,
   month,
-  selectedGroupId,
+  view,
+  selectedId,
 }: ExpenseDistributionProps) {
-  if (lines.length === 0) {
+  if (items.length === 0) {
     return <p className="text-sm text-muted-foreground py-4">Sin gastos en el período.</p>;
   }
 
-  const sorted = [...lines].sort((a, b) => b.amount - a.amount);
+  const sorted = [...items].sort((a, b) => b.amount - a.amount);
   const max = Math.max(...sorted.map((l) => l.amount), 0);
 
   return (
     <ul className="flex flex-col gap-1">
-      {sorted.map((line) => {
-        const selected = line.groupId === selectedGroupId;
-        const share = total > 0 ? (line.amount / total) * 100 : 0;
-        const width = max > 0 ? Math.max((line.amount / max) * 100, 0) : 0;
+      {sorted.map((item) => {
+        const selected = item.id === selectedId;
+        const share = total > 0 ? (item.amount / total) * 100 : 0;
+        const width = max > 0 ? Math.max((item.amount / max) * 100, 0) : 0;
         return (
-          <li key={line.groupId}>
+          <li key={item.id}>
             <Link
-              href={expensesHref(year, month, selected ? undefined : line.groupId)}
+              href={expensesHref(year, month, { view, id: selected ? undefined : item.id })}
               scroll={false}
               aria-current={selected ? "true" : undefined}
               className={cn(
@@ -45,11 +56,14 @@ export default function ExpenseDistribution({
               )}
             >
               <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className={cn("truncate", selected && "font-semibold")}>
-                  {line.groupName}
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className={cn("truncate", selected && "font-semibold")}>{item.name}</span>
+                  {item.detail && (
+                    <span className="truncate text-xs text-muted-foreground">{item.detail}</span>
+                  )}
                 </span>
                 <span className="shrink-0 tabular-nums">
-                  {formatCurrency(line.amount)}
+                  {formatCurrency(item.amount)}
                   <span className="ml-2 text-muted-foreground">{share.toFixed(0)}%</span>
                 </span>
               </div>
@@ -62,9 +76,9 @@ export default function ExpenseDistribution({
                   style={{ width: `${width}%` }}
                 />
               </div>
-              {selected && hasBreakdown(line) && (
+              {selected && item.breakdown && (
                 <ul className="flex flex-col gap-0.5 pt-1 text-xs text-muted-foreground">
-                  {line.accounts.map((account) => (
+                  {item.breakdown.map((account) => (
                     <li key={account.accountId} className="flex justify-between gap-3">
                       <span className="truncate">{account.accountName}</span>
                       <span className="shrink-0 tabular-nums">{formatCurrency(account.amount)}</span>
