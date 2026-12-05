@@ -20,8 +20,8 @@ public class IolQuoteTests(ApiFactory api)
     private const string Password = "Pa$$w0rd-NeverLogged-7f3c";
     private const string Token = "iol-access-token";
 
-    // One service with its stubs. Quotes are answered per symbol by `Quotes`; anything
-    // not in it is a 404.
+    // One service with its stubs. Quotes are answered per symbol by `Quotes`: a plain
+    // "GGAL" key answers on BYMA, a "nYSE/IEF" key on that market; anything else is a 404.
     private sealed class Iol : IAsyncDisposable
     {
         public required AppDbContext Db { get; init; }
@@ -43,6 +43,7 @@ public class IolQuoteTests(ApiFactory api)
         StubHandler.Json($$"""{"ultimoPrecio": {{price.ToString(System.Globalization.CultureInfo.InvariantCulture)}}, "moneda": "{{moneda}}"}""");
 
     private static string SymbolOf(Uri uri) => Uri.UnescapeDataString(uri.Segments[^2].TrimEnd('/'));
+    private static string MarketOf(Uri uri) => uri.Segments[3].TrimEnd('/');
 
     private Iol CreateIol(
         Dictionary<string, Func<HttpResponseMessage>>? quotes = null,
@@ -54,7 +55,10 @@ public class IolQuoteTests(ApiFactory api)
         {
             if (request.RequestUri!.AbsolutePath == "/token")
                 return token?.Invoke() ?? StubHandler.Json($$"""{"access_token": "{{Token}}", "token_type": "bearer"}""");
-            return quotes.TryGetValue(SymbolOf(request.RequestUri), out var answer)
+            var market = MarketOf(request.RequestUri);
+            var symbol = SymbolOf(request.RequestUri);
+            return quotes.TryGetValue($"{market}/{symbol}", out var answer) ||
+                   (market == "bCBA" && quotes.TryGetValue(symbol, out answer))
                 ? answer()
                 : StubHandler.Status(HttpStatusCode.NotFound);
         });
@@ -455,6 +459,129 @@ public class IolQuoteTests(ApiFactory api)
         var stored = (await user.GetPortfolioAsync()).Groups.Single().Holdings.ToDictionary(h => h.Id);
         Assert.Equal(10m, stored[known.Id].PriceArs);
         Assert.Equal(2m, stored[unknown.Id].PriceArs);
+    }
+
+    [Fact]
+    public async Task FetchFromIol_UnknownSymbol_IsAskedOnEveryMarketBeforeGivingUp()
+    {
+        var user = await api.CreateUserAsync();
+        var group = await user.CreateGroupAsync();
+        await user.CreateHoldingAsync(group.Id, ticker: "NOPE");
+        await using var iol = CreateIol();
+
+        var result = await iol.FetchAsync(user.Id);
+
+        Assert.Equal("IOL no conoce ese símbolo", Assert.Single(result.NotFound).Reason);
+        Assert.Equal(["bCBA", "nYSE", "nASDAQ", "aMEX"], iol.QuoteRequests.Select(r => MarketOf(r.Uri)));
+        Assert.All(iol.QuoteRequests, r => Assert.Equal("NOPE", SymbolOf(r.Uri)));
+    }
+
+    // IEF, PDBC, TLT and URTH: US ETFs that BYMA doesn't list. Each is found on the US market
+    // that has it, quoted in dollars, and converted at the CCL.
+    [Theory]
+    [InlineData("TLT", "nASDAQ")]
+    [InlineData("IEF", "nASDAQ")]
+    [InlineData("PDBC", "nASDAQ")]
+    [InlineData("URTH", "nYSE")]
+    [InlineData("XYZ", "aMEX")]
+    public async Task FetchFromIol_UsEtfNotOnByma_IsFoundOnItsUsMarketInDollars(string ticker, string market)
+    {
+        var user = await api.CreateUserAsync();
+        await user.SetPortfolioAsync(1000);
+        var group = await user.CreateGroupAsync();
+        await user.CreateHoldingAsync(group.Id, ticker: ticker, priceArs: 1);
+        await using var iol = CreateIol(new() { [$"{market}/{ticker}"] = () => Quote(90.25m, "dolar_Estadounidense") });
+
+        var result = await iol.FetchAsync(user.Id);
+
+        Assert.Empty(result.NotFound);
+        var quote = Assert.Single(result.Updated);
+        Assert.Equal(90.25m, quote.QuotedUsd);
+        Assert.Equal(90.25m * 1200m, quote.PriceArs);
+        Assert.Equal(90.25m, (await user.GetPortfolioAsync()).Groups.Single().Holdings.Single().PriceUsd);
+        // Stops at the first market that knows it.
+        Assert.Equal(market, MarketOf(iol.QuoteRequests.Last().Uri));
+        Assert.Equal(Array.IndexOf(InvestmentQuoteService.IolMarkets, market) + 1, iol.QuoteRequests.Count());
+    }
+
+    [Fact]
+    public async Task FetchFromIol_SymbolOnBymaAndInTheUs_KeepsTheBymaQuote()
+    {
+        var user = await api.CreateUserAsync();
+        await user.SetPortfolioAsync(1000);
+        var group = await user.CreateGroupAsync();
+        await user.CreateHoldingAsync(group.Id, ticker: "SPY", priceArs: 1);
+        await using var iol = CreateIol(new()
+        {
+            ["SPY"] = () => Quote(30_000),
+            ["nYSE/SPY"] = () => Quote(600, "dolar_Estadounidense"),
+        });
+
+        var result = await iol.FetchAsync(user.Id);
+
+        var quote = Assert.Single(result.Updated);
+        Assert.Equal(30_000m, quote.PriceArs);
+        Assert.Null(quote.QuotedUsd);
+        Assert.Equal("bCBA", MarketOf(Assert.Single(iol.QuoteRequests).Uri));
+    }
+
+    [Fact]
+    public async Task FetchFromIol_UsQuoteWithUnknownCurrency_IsTakenAsDollarsAndLogged()
+    {
+        var user = await api.CreateUserAsync();
+        await user.SetPortfolioAsync(1000);
+        var group = await user.CreateGroupAsync();
+        await user.CreateHoldingAsync(group.Id, ticker: "TLT");
+        await using var iol = CreateIol(new() { ["nASDAQ/TLT"] = () => Quote(88, "otra") });
+
+        var result = await iol.FetchAsync(user.Id);
+
+        var quote = Assert.Single(result.Updated);
+        Assert.Equal(88m, quote.QuotedUsd);
+        Assert.Equal(88m * 1200m, quote.PriceArs);
+        Assert.Contains(iol.Logger.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning && e.Text.Contains("TLT"));
+    }
+
+    // Only a 404 moves on: an error on BYMA is reported, not papered over with a US price.
+    [Fact]
+    public async Task FetchFromIol_BymaServerError_IsReportedWithoutTryingOtherMarkets()
+    {
+        var user = await api.CreateUserAsync();
+        var group = await user.CreateGroupAsync();
+        await user.CreateHoldingAsync(group.Id, ticker: "SPY");
+        await using var iol = CreateIol(new()
+        {
+            ["SPY"] = () => StubHandler.Status(HttpStatusCode.InternalServerError),
+            ["nYSE/SPY"] = () => Quote(600, "dolar_Estadounidense"),
+        });
+
+        var result = await iol.FetchAsync(user.Id);
+
+        Assert.Equal("IOL respondió 500", Assert.Single(result.NotFound).Reason);
+        Assert.Single(iol.QuoteRequests);
+    }
+
+    [Fact]
+    public async Task FetchFromIol_UsEtfOfAnotherUser_IsNotQuoted()
+    {
+        var owner = await api.CreateUserAsync();
+        var ownerGroup = await owner.CreateGroupAsync();
+        await owner.CreateHoldingAsync(ownerGroup.Id, ticker: "URTH", priceArs: 1);
+        var caller = await api.CreateUserAsync();
+        await caller.SetPortfolioAsync(1000);
+        var group = await caller.CreateGroupAsync();
+        await caller.CreateHoldingAsync(group.Id, ticker: "IEF", priceArs: 1);
+        await using var iol = CreateIol(new()
+        {
+            ["nYSE/URTH"] = () => Quote(150, "dolar_Estadounidense"),
+            ["nASDAQ/IEF"] = () => Quote(95, "dolar_Estadounidense"),
+        });
+
+        var result = await iol.FetchAsync(caller.Id);
+
+        Assert.Equal("IEF", Assert.Single(result.Updated).Ticker);
+        Assert.DoesNotContain(iol.QuoteRequests, r => SymbolOf(r.Uri) == "URTH");
+        Assert.Equal(1m, (await owner.GetPortfolioAsync()).Groups.Single().Holdings.Single().PriceArs);
     }
 
     [Theory]

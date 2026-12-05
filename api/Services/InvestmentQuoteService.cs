@@ -13,7 +13,8 @@ public interface IInvestmentQuoteService
     Task<QuotesResultDto> FetchFromIolAsync(Guid userId, IolQuotesRequestDto request);
 }
 
-// "Traer cotizaciones": last prices from InvertirOnline (BYMA, ARS) for the holdings with
+// "Traer cotizaciones": last prices from InvertirOnline (BYMA, or the US markets for what
+// only trades there) for the holdings with
 // AutoPrice, and the CCL (contado con liquidación) dollar from dolarapi.com. IOL only offers a password grant whose
 // token can operate the whole account, so the credentials are used for this request alone:
 // nothing about them is stored, logged or returned.
@@ -184,30 +185,54 @@ public class InvestmentQuoteService(
         }
     }
 
+    // Markets asked in order. BYMA first, so a symbol listed there (a CEDEAR, a bond) keeps
+    // its peso or "D" quote; a US ETF that only trades abroad (IEF, TLT, URTH...) is a 404
+    // there and is found on the next ones. US markets quote in dollars.
+    internal static readonly string[] IolMarkets = ["bCBA", "nYSE", "nASDAQ", "aMEX"];
+
     private async Task<(decimal? Price, bool InUsd, string? Reason)> GetIolLastPriceAsync(HttpClient client, string token, string symbol)
     {
+        foreach (var market in IolMarkets)
+        {
+            var (found, price, inUsd, reason) = await GetIolLastPriceAsync(client, token, market, symbol);
+            if (found)
+                return (price, inUsd, reason);
+        }
+        return (null, false, "IOL no conoce ese símbolo");
+    }
+
+    // Found is false only for a 404, the one answer that sends us to the next market.
+    private async Task<(bool Found, decimal? Price, bool InUsd, string? Reason)> GetIolLastPriceAsync(
+        HttpClient client, string token, string market, string symbol)
+    {
         // Symbols are validated on save (letters, digits, '.', '-'), but escape anyway.
-        using var message = new HttpRequestMessage(HttpMethod.Get, $"api/v2/bCBA/Titulos/{Uri.EscapeDataString(symbol)}/Cotizacion");
+        using var message = new HttpRequestMessage(HttpMethod.Get, $"api/v2/{market}/Titulos/{Uri.EscapeDataString(symbol)}/Cotizacion");
         message.Headers.Authorization = new("Bearer", token);
         try
         {
             using var response = await client.SendAsync(message);
             if (response.StatusCode == HttpStatusCode.NotFound)
-                return (null, false, "IOL no conoce ese símbolo");
+                return (false, null, false, null);
             if (!response.IsSuccessStatusCode)
-                return (null, false, $"IOL respondió {(int)response.StatusCode}");
+                return (true, null, false, $"IOL respondió {(int)response.StatusCode}");
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             if (PositiveNumber(json.RootElement, "ultimoPrecio") is not { } price)
-                return (null, false, "IOL no tiene precio para ese símbolo");
+                return (true, null, false, "IOL no tiene precio para ese símbolo");
             var currency = QuoteCurrency(json.RootElement);
             if (currency == IolCurrency.Unknown)
-                logger.LogWarning("IOL quote for {Symbol} has an unknown currency; taken as pesos", symbol);
-            return (price, currency == IolCurrency.Usd, null);
+            {
+                // Outside BYMA everything trades in dollars; only BYMA can be pesos.
+                var assumed = market == "bCBA" ? IolCurrency.Ars : IolCurrency.Usd;
+                logger.LogWarning("IOL quote for {Symbol} on {Market} has an unknown currency; taken as {Currency}",
+                    symbol, market, assumed == IolCurrency.Usd ? "dollars" : "pesos");
+                currency = assumed;
+            }
+            return (true, price, currency == IolCurrency.Usd, null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            logger.LogWarning("IOL quote for {Symbol} failed: {Type}", symbol, ex.GetType().Name);
-            return (null, false, "Error al consultar IOL");
+            logger.LogWarning("IOL quote for {Symbol} on {Market} failed: {Type}", symbol, market, ex.GetType().Name);
+            return (true, null, false, "Error al consultar IOL");
         }
     }
 
@@ -224,7 +249,7 @@ public class InvestmentQuoteService(
     internal enum IolCurrency { Ars, Usd, Unknown }
 
     // The quote's "moneda": "peso_Argentino" or "dolar_Estadounidense" (seen on GGAL and
-    // IOLDOLD). Anything else is Unknown, and the caller takes it as pesos.
+    // IOLDOLD). Anything else is Unknown: the caller takes it as pesos on BYMA, dollars elsewhere.
     internal static IolCurrency QuoteCurrency(JsonElement quote)
     {
         if (!quote.TryGetProperty("moneda", out var m) || m.ValueKind != JsonValueKind.String)
