@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
 import { cacheTag } from "next/cache";
 import { headers as requestHeaders } from "next/headers";
+import { redirect } from "next/navigation";
 import { apiBaseUrl, clientIpForwardSecret } from "./envs";
 import { ApiResponse } from "../types/api";
 import { session } from "./session";
+import { SESSION_EXPIRED_LOGIN } from "./redirect";
+
+// What a server action gets when the API rejects the session's access token (revoked by
+// "close all sessions" or a password change). Actions already show `message` on failure.
+export const SESSION_EXPIRED_MESSAGE = "Tu sesión expiró. Volvé a iniciar sesión.";
 
 interface FetchOptions extends RequestInit {
   auth?: boolean;
@@ -28,6 +34,17 @@ export async function serverFetch<T>(
   path: string,
   options: FetchOptions = {},
 ): Promise<T> {
+  const { status, body, authorized } = await apiRequest<T>(path, options);
+  if (status === 401 && authorized) {
+    return { success: false, message: SESSION_EXPIRED_MESSAGE, data: null } as T;
+  }
+  return body;
+}
+
+async function apiRequest<T>(
+  path: string,
+  options: FetchOptions,
+): Promise<{ status: number; body: T; authorized: boolean }> {
   const { auth = true, forwardClientIp = false, headers: customHeaders, ...rest } = options;
 
   const headers: Record<string, string> = {
@@ -48,8 +65,12 @@ export async function serverFetch<T>(
     headers,
   });
 
+  const authorized = "Authorization" in headers;
+  // The body of a rejected token isn't read: callers only need to know it happened.
+  if (res.status === 401 && authorized) return { status: 401, body: null as T, authorized };
+
   const text = await res.text();
-  return (text ? JSON.parse(text) : null) as T;
+  return { status: res.status, body: (text ? JSON.parse(text) : null) as T, authorized };
 }
 
 // Cache tag shared by everything fetched with one access token, so logging out can
@@ -60,14 +81,17 @@ export function sessionCacheTag(token: string): string {
 }
 
 // For cached data fetchers: throws instead of returning a fallback so that
-// failures aren't cached as "no data" and reach the error boundary.
+// failures aren't cached as "no data" and reach the error boundary. A rejected token
+// (revoked before it expired) sends the user to the login instead, which renews the session
+// if its refresh token still works. redirect() throws, so nothing is cached.
 // Must be called inside a "use cache" function (it tags that cache entry).
 export async function fetchApiData<T>(path: string, token: string): Promise<T> {
   cacheTag(sessionCacheTag(token));
-  const response = await serverFetch<ApiResponse<T>>(path, {
+  const { status, body: response } = await apiRequest<ApiResponse<T>>(path, {
     auth: false,
     headers: { Authorization: `Bearer ${token}` },
   });
+  if (status === 401) redirect(SESSION_EXPIRED_LOGIN);
   if (!response?.success) {
     throw new Error(`GET ${path} failed: ${response?.message ?? "empty response"}`);
   }

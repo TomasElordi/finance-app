@@ -9,10 +9,16 @@ const incoming = vi.hoisted(() => ({ value: new Headers() }));
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => incoming.value) }));
 vi.mock("./session", () => ({ session: { getAccessToken: vi.fn() } }));
 vi.mock("next/cache", () => ({ cacheTag: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn((to: string) => {
+    throw new Error(`NEXT_REDIRECT ${to}`);
+  }),
+}));
 
 import { cacheTag } from "next/cache";
 import { session } from "./session";
-import { fetchApiData, serverFetch, sessionCacheTag } from "./api";
+import { redirect } from "next/navigation";
+import { fetchApiData, serverFetch, SESSION_EXPIRED_MESSAGE, sessionCacheTag } from "./api";
 
 const fetchMock = vi.fn<typeof fetch>();
 const getAccessToken = vi.mocked(session.getAccessToken);
@@ -102,16 +108,25 @@ describe("serverFetch", () => {
     await expect(serverFetch("/x", { method: "DELETE" })).resolves.toBeNull();
   });
 
-  it("returns the parsed error body of a 401 instead of throwing, so callers can check `success`", async () => {
-    getAccessToken.mockResolvedValue("expired");
-    respond(JSON.stringify({ success: false, message: "Unauthorized" }), 401);
-    await expect(serverFetch("/x")).resolves.toEqual({ success: false, message: "Unauthorized" });
+  it("answers a rejected token (401) with a failed response, so actions show it instead of reporting success", async () => {
+    getAccessToken.mockResolvedValue("revoked");
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await expect(serverFetch("/x", { method: "POST" })).resolves.toEqual({
+      success: false,
+      message: SESSION_EXPIRED_MESSAGE,
+      data: null,
+    });
   });
 
-  it("returns null for a 401 with no body", async () => {
-    getAccessToken.mockResolvedValue("expired");
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
-    await expect(serverFetch("/x")).resolves.toBeNull();
+  it("does the same whatever the body of the 401 is", async () => {
+    getAccessToken.mockResolvedValue("revoked");
+    respond("<html>Unauthorized</html>", 401);
+    await expect(serverFetch("/x")).resolves.toMatchObject({ success: false, message: SESSION_EXPIRED_MESSAGE });
+  });
+
+  it("returns the body of a 401 to a call made without a token", async () => {
+    respond(JSON.stringify({ success: false, message: "Unauthorized" }), 401);
+    await expect(serverFetch("/auth/x", { auth: false })).resolves.toEqual({ success: false, message: "Unauthorized" });
   });
 
   it("rejects when the API answers with something that isn't JSON (e.g. a proxy error page)", async () => {
@@ -163,6 +178,12 @@ describe("fetchApiData", () => {
   it("throws with the API message when the response is not successful", async () => {
     respond(JSON.stringify({ success: false, message: "boom", data: null }), 500);
     await expect(fetchApiData("/account", "tok")).rejects.toThrow("GET /account failed: boom");
+  });
+
+  it("sends the user to the login when the API rejects the token, without caching anything", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await expect(fetchApiData("/account", "revoked")).rejects.toThrow("NEXT_REDIRECT /login?session=expired");
+    expect(redirect).toHaveBeenCalledWith("/login?session=expired");
   });
 
   it("throws on an empty response instead of caching it as no data", async () => {

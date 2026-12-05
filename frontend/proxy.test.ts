@@ -98,6 +98,10 @@ describe("proxy with a valid session", () => {
   it("still sends unknown routes to login (which then bounces to home)", async () => {
     expect(redirectTarget(await run("/unknown"))).toBe("/login");
   });
+
+  it("sends / straight home", async () => {
+    expect(redirectTarget(await run("/"))).toBe("/home");
+  });
 });
 
 describe("proxy renewing the access token", () => {
@@ -197,11 +201,84 @@ describe("proxy renewing the access token", () => {
     expect(redirectTarget(await run(PAGES.HOME))).toBe("/login");
   });
 
-  it("doesn't refresh on the login page", async () => {
+  it.each([PAGES.LOGIN, PAGES.REGISTER])("renews on %s and sends the user on, instead of showing the form", async (page) => {
+    cookies = { accessToken: jwt(-20 * 60), refreshToken: "refresh-1" };
+    apiAnswers(true);
+
+    const res = await run(`${page}?next=${encodeURIComponent("/budget")}`);
+
+    expect(redirectTarget(res)).toBe("/budget");
+    expect(setCookie(res, "accessToken")).toBe("renewed-access");
+  });
+
+  it("shows the login when the refresh on it fails", async () => {
+    cookies = { accessToken: jwt(-60), refreshToken: "revoked" };
+    apiAnswers(false);
+
+    const res = await run(PAGES.LOGIN);
+
+    expect(passesThrough(res)).toBe(true);
+    expect(res.cookies.getAll()).toEqual([]);
+  });
+
+  it("renews on / (the bare domain) and goes home", async () => {
+    cookies = { accessToken: jwt(-20 * 60), refreshToken: "refresh-1" };
+    apiAnswers(true);
+
+    const res = await run("/");
+
+    expect(redirectTarget(res)).toBe("/home");
+    expect(setCookie(res, "accessToken")).toBe("renewed-access");
+  });
+
+  it("sends / to login when the refresh fails", async () => {
+    cookies = { accessToken: jwt(-60), refreshToken: "revoked" };
+    apiAnswers(false);
+
+    expect(redirectTarget(await run("/"))).toBe("/login");
+  });
+
+  it("doesn't refresh on unknown routes", async () => {
     cookies = { accessToken: jwt(-60), refreshToken: "refresh-1" };
 
-    expect(passesThrough(await run(PAGES.LOGIN))).toBe(true);
+    expect(redirectTarget(await run("/unknown"))).toBe("/login");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  describe("after the API rejected the access token (login?session=expired)", () => {
+    const page = `${PAGES.LOGIN}?session=expired`;
+
+    it("doesn't trust a token that hasn't expired: renews it and sends the user back", async () => {
+      cookies = { accessToken: jwt(10 * 60), refreshToken: "refresh-1" };
+      apiAnswers(true);
+
+      const res = await run(page);
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(redirectTarget(res)).toBe("/home");
+      expect(setCookie(res, "accessToken")).toBe("renewed-access");
+    });
+
+    it("shows the login when the refresh token was revoked too", async () => {
+      cookies = { accessToken: jwt(10 * 60), refreshToken: "revoked" };
+      apiAnswers(false);
+
+      expect(passesThrough(await run(page))).toBe(true);
+    });
+
+    it("shows the login without a refresh token", async () => {
+      cookies = { accessToken: jwt(10 * 60) };
+
+      expect(passesThrough(await run(page))).toBe(true);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("only applies to auth pages", async () => {
+      cookies = { accessToken: jwt(10 * 60), refreshToken: "refresh-1" };
+
+      expect(passesThrough(await run(`${PAGES.HOME}?session=expired`))).toBe(true);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 
   it("doesn't refresh without a refresh token", async () => {
