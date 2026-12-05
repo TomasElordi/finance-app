@@ -15,7 +15,16 @@ public class CardService(AppDbContext db) : ICardService
 
     // Months are compared as a single index (year * 12 + month - 1) so that
     // "active in month M" is a simple range check that EF can translate.
-    private static int MonthIndex(int year, int month) => year * 12 + month - 1;
+    internal static int MonthIndex(int year, int month) => year * 12 + month - 1;
+
+    // Purchases still charged in `monthIndex` or later: installments not yet paid off, and
+    // recurring charges without an end or ending then or after. Its future start doesn't
+    // matter: a purchase that hasn't started yet will still charge. Archiving an account
+    // checks this, so no running purchase points at a frozen account.
+    internal static IQueryable<CardItem> RunningFrom(IQueryable<CardItem> items, int monthIndex) =>
+        items.Where(i => i.IsRecurring
+            ? i.EndYear == null || i.EndYear * 12 + i.EndMonth - 1 >= monthIndex
+            : i.StartYear * 12 + i.StartMonth - 1 + i.Installments - 1 >= monthIndex);
 
     private IQueryable<CardItem> ActiveIn(Guid userId, int monthIndex) =>
         db.CardItems.Where(i =>
@@ -282,9 +291,12 @@ public class CardService(AppDbContext db) : ICardService
         if (request.IsRecurring && request.Installments != 1)
             throw new ValidationException("Un gasto recurrente no puede ser en cuotas.");
 
-        if (request.AccountId is { } accountId &&
-            !await db.Accounts.AnyAsync(a => a.Id == accountId && a.UserId == userId))
-            throw new ValidationException("La cuenta no existe.");
+        if (request.AccountId is { } accountId)
+        {
+            var account = await db.Accounts.FirstOrDefaultAsync(a => a.Id == accountId && a.UserId == userId)
+                ?? throw new ValidationException("La cuenta no existe.");
+            AccountService.EnsureAccountsActive([account]);
+        }
 
         if (request.PersonId is { } personId &&
             !await db.People.AnyAsync(p => p.Id == personId && p.UserId == userId))

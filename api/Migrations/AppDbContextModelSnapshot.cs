@@ -30,6 +30,10 @@ namespace api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Archived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("archived");
+
                     b.Property<decimal>("Balance")
                         .IsConcurrencyToken()
                         .HasColumnType("numeric")

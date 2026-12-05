@@ -1,13 +1,14 @@
 using api.Data;
 using api.DTOs;
 using api.Exceptions;
+using api.Infrastructure;
 using api.Models;
 using api.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace api.Services;
 
-public class AccountService(AppDbContext db) : IAccountService
+public class AccountService(AppDbContext db, TimeProvider clock) : IAccountService
 {
     // Created by the month closing, which finds it by name, so it can't be renamed.
     public const string RetainedEarningsAccountName = "Resultados Anteriores";
@@ -23,7 +24,8 @@ public class AccountService(AppDbContext db) : IAccountService
                 Nature = a.Nature,
                 Balance = a.Balance,
                 GroupId = a.GroupId,
-                GroupName = a.Group.Name
+                GroupName = a.Group.Name,
+                Archived = a.Archived
             })
             .ToListAsync();
 
@@ -43,10 +45,23 @@ public class AccountService(AppDbContext db) : IAccountService
             throw new ValidationException("Invalid account nature.");
     }
 
-    private Task<bool> AccountNameTakenAsync(Guid userId, NatureType nature, string name, Guid? exceptId = null)
+    private Task<Account?> FindAccountByNameAsync(Guid userId, NatureType nature, string name, Guid? exceptId = null)
     {
         var lowered = name.ToLower();
-        return db.Accounts.AnyAsync(a => a.UserId == userId && a.Nature == nature && a.Name.ToLower() == lowered && a.Id != exceptId);
+        return db.Accounts.FirstOrDefaultAsync(a => a.UserId == userId && a.Nature == nature && a.Name.ToLower() == lowered && a.Id != exceptId);
+    }
+
+    private static ConflictException NameTaken(Account existing) =>
+        new(existing.Archived
+            ? $"There's already an archived {existing.Nature} account named \"{existing.Name}\". Unarchive it instead."
+            : $"There's already a {existing.Nature} account named \"{existing.Name}\".");
+
+    // An archived account is frozen. Shared by every write that moves an account's balance or
+    // points at it (entries, card purchases), so REST and MCP reject them the same way.
+    internal static void EnsureAccountsActive(IEnumerable<Account> accounts)
+    {
+        if (accounts.FirstOrDefault(a => a.Archived) is { } archived)
+            throw new ValidationException($"La cuenta \"{archived.Name}\" está archivada. Desarchivala primero.");
     }
 
     private Task<AccountGroup?> FindGroupByNameAsync(Guid userId, NatureType nature, string name)
@@ -80,8 +95,8 @@ public class AccountService(AppDbContext db) : IAccountService
         await using var tx = await db.Database.BeginTransactionAsync();
         await AccountLock.AcquireAsync(db, userId);
 
-        if (await AccountNameTakenAsync(userId, dto.Nature, name))
-            throw new ConflictException($"There's already a {dto.Nature} account named \"{name}\".");
+        if (await FindAccountByNameAsync(userId, dto.Nature, name) is { } existing)
+            throw NameTaken(existing);
 
         AccountGroup group;
         if (dto.GroupId is { } groupId)
@@ -115,14 +130,17 @@ public class AccountService(AppDbContext db) : IAccountService
             ?? throw new NotFoundException("Account not found.");
         var group = await GetOwnGroupAsync(userId, dto.GroupId);
         EnsureSameNature(group, account.Nature);
-        EnsureNotArchived(group);
+        // Only moves into an archived rubro are rejected: an archived account can still be
+        // renamed in the archived rubro it's in.
+        if (group.Id != account.GroupId)
+            EnsureNotArchived(group);
 
         if (name != account.Name)
         {
             if (account.Name == RetainedEarningsAccountName && account.Nature == NatureType.Equity)
                 throw new ValidationException($"\"{RetainedEarningsAccountName}\" is used by the month closing and can't be renamed.");
-            if (await AccountNameTakenAsync(userId, account.Nature, name, account.Id))
-                throw new ConflictException($"There's already a {account.Nature} account named \"{name}\".");
+            if (await FindAccountByNameAsync(userId, account.Nature, name, account.Id) is { } existing)
+                throw NameTaken(existing);
         }
 
         // A direct update, so it doesn't check Balance (a concurrency token that entries move
@@ -150,6 +168,56 @@ public class AccountService(AppDbContext db) : IAccountService
         db.Accounts.Remove(account);
         await db.SaveChangesAsync();
         return true;
+    }
+
+    // Archiving hides an account the user no longer uses and freezes it, keeping its entries
+    // and past reports. Only with a zero balance, so hiding it hides no money, and with no
+    // running card purchase that would keep charging to it. Under the journal lock, so no entry
+    // moves its balance meanwhile, and the account lock, so its rubro can't be archived at the
+    // same time. Journal first, like the month closing, so the two can't deadlock.
+    public async Task<AccountResponseDto> SetAccountArchivedAsync(Guid userId, Guid accountId, bool archived)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await JournalLock.AcquireAsync(db, userId);
+        await AccountLock.AcquireAsync(db, userId);
+
+        var account = await db.Accounts
+            .Include(a => a.Group)
+            .FirstOrDefaultAsync(a => a.Id == accountId && a.UserId == userId)
+            ?? throw new NotFoundException("Account not found.");
+
+        if (archived && !account.Archived)
+        {
+            if (account.Balance != 0)
+                throw new ValidationException(account.Nature is NatureType.Income or NatureType.Expense
+                    ? $"The account \"{account.Name}\" has a balance. Only an account with a zero balance can be archived: close the month first."
+                    : $"The account \"{account.Name}\" has a balance. Only an account with a zero balance can be archived.");
+
+            var (year, month) = ArgentinaTime.CurrentPeriod(clock);
+            var running = await CardService.RunningFrom(
+                    db.CardItems.Where(i => i.UserId == userId && i.AccountId == account.Id),
+                    CardService.MonthIndex(year, month))
+                .OrderBy(i => i.Name)
+                .Select(i => i.Name)
+                .Take(3)
+                .ToListAsync();
+            if (running.Count > 0)
+                throw new ValidationException(
+                    $"The account \"{account.Name}\" is used by card purchases that are still running: {string.Join(", ", running.Select(n => $"\"{n}\""))}. Change their account or wait until they end.");
+        }
+        else if (!archived && account.Archived && account.Group.Archived)
+        {
+            throw new ValidationException(
+                $"The account \"{account.Name}\" is in the archived rubro \"{account.Group.Name}\". Unarchive the rubro or move the account to another one first.");
+        }
+
+        // A direct update, so it doesn't check Balance (a concurrency token).
+        await db.Accounts
+            .Where(a => a.Id == account.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Archived, archived));
+        await tx.CommitAsync();
+        account.Archived = archived;
+        return ToDto(account, account.Group);
     }
 
     // ---- Rubros ----
@@ -272,8 +340,9 @@ public class AccountService(AppDbContext db) : IAccountService
     }
 
     // Archiving hides a rubro the user no longer uses without losing the months where it had a
-    // budget. Only an empty one: its accounts' spending would be hidden otherwise. Under both
-    // locks, so no account or budget lands in it while it's being archived.
+    // budget. Only one whose accounts are all archived: an active account's spending would be
+    // hidden otherwise. Under both locks, so no account, unarchived account or budget lands in
+    // it while it's being archived.
     public async Task<AccountGroupResponseDto> SetGroupArchivedAsync(Guid userId, Guid groupId, bool archived)
     {
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -281,9 +350,9 @@ public class AccountService(AppDbContext db) : IAccountService
         await BudgetLock.AcquireAsync(db, userId);
 
         var group = await GetOwnGroupAsync(userId, groupId);
-        if (archived && !group.Archived && await db.Accounts.AnyAsync(a => a.GroupId == group.Id))
+        if (archived && !group.Archived && await db.Accounts.AnyAsync(a => a.GroupId == group.Id && !a.Archived))
             throw new ValidationException(
-                $"The rubro \"{group.Name}\" has accounts. Only an empty rubro can be archived: move its accounts or merge it first.");
+                $"The rubro \"{group.Name}\" has active accounts. Only a rubro whose accounts are all archived can be archived: archive or move its accounts, or merge it first.");
 
         group.Archived = archived;
         await db.SaveChangesAsync();
@@ -319,6 +388,7 @@ public class AccountService(AppDbContext db) : IAccountService
         Nature = account.Nature,
         Balance = account.Balance,
         GroupId = group.Id,
-        GroupName = group.Name
+        GroupName = group.Name,
+        Archived = account.Archived
     };
 }

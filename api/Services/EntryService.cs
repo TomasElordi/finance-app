@@ -13,7 +13,6 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
 {
     private static readonly HashSet<NatureType> DebitNormalNatures = [NatureType.Asset, NatureType.Expense];
     private const string RetainedEarningsAccountName = AccountService.RetainedEarningsAccountName;
-    private const string JournalLockPrefix = "journal:";
     // Upper bounds for one request, so a single call can't make the API do unbounded work.
     public const int MaxLinesPerEntry = 50;
     public const int MaxEntriesPerBulk = 200;
@@ -26,14 +25,9 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
             : $"El asiento en la posición {position} tiene más de {MaxLinesPerEntry} líneas.");
     }
 
-    // Writes to one user's journal run one at a time: the lock is held until the transaction
-    // ends. Closing a month takes it too, so an entry can't slip into a month while it's
-    // being closed, and two closings of the same month can't both pass the "already closed"
-    // check. Call it right after beginning the transaction; an early throw disposes the
-    // transaction, which rolls back and releases the lock.
-    private async Task LockJournalAsync(Guid userId) =>
-        await db.Database.ExecuteSqlAsync(
-            $"SELECT pg_advisory_xact_lock(hashtextextended({JournalLockPrefix + userId}, 0))");
+    // Writes to one user's journal run one at a time (see JournalLock). Two closings of the
+    // same month can't both pass the "already closed" check either.
+    private Task LockJournalAsync(Guid userId) => JournalLock.AcquireAsync(db, userId);
 
     // The first instant after the user's last closed month, or null if they never closed one.
     // Closing entries are dated on the last day of the month they close, at 00:00 UTC.
@@ -57,12 +51,19 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
             : $"El asiento en la posición {position} no se puede cargar: {reason}");
     }
 
-    private async Task ApplyBalanceDeltasAsync(IEnumerable<EntryLine> lines, bool reverse = false)
+    // An archived account is frozen: no entry, old or new, can move its balance. Checked here,
+    // under the journal lock, on the accounts this already loads, so an account archived while
+    // the request was being validated can't slip through. Only the month closing skips it: it
+    // has to close every result account of the month, and an account archived with a zero
+    // balance has nothing left to close unless the current month cancelled the previous one.
+    private async Task ApplyBalanceDeltasAsync(IEnumerable<EntryLine> lines, bool reverse = false, bool allowArchived = false)
     {
         var accountIds = lines.Select(l => l.AccountId).Distinct().ToList();
         var accounts = await db.Accounts
             .Where(a => accountIds.Contains(a.Id))
             .ToDictionaryAsync(a => a.Id);
+        if (!allowArchived)
+            AccountService.EnsureAccountsActive(accounts.Values);
 
         foreach (var line in lines)
         {
@@ -472,7 +473,7 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
                 entry.EntryLines.Add(new EntryLine { Id = Guid.NewGuid(), AccountId = retainedEarnings.Id, Amount = Math.Abs(netResult), Type = retainedEarningsType, EntryId = entry.Id });
             }
 
-            await ApplyBalanceDeltasAsync(entry.EntryLines);
+            await ApplyBalanceDeltasAsync(entry.EntryLines, allowArchived: true);
             db.Entries.Add(entry);
             await db.SaveChangesAsync();
             await tx.CommitAsync();

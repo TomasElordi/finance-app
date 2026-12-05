@@ -42,7 +42,7 @@ public class CardTools(ICardService service, IHttpContextAccessor httpContextAcc
         - Installment purchase (compra en cuotas): set `installments` to the total number of installments and `amount` to the amount of ONE installment. If the purchase is already on, say, installment 3 of 6 in this statement, set currentInstallment = 3; earlier months are derived from it.
         - Recurring charge (e.g. a subscription): set isRecurring = true; it shows up every month from this one on. Recurring items can't be in installments.
         - Only Expense items can be in installments or recurring; Tax (impuestos) and Credit (bonificaciones/devoluciones) are single-month.
-        Use list_card_people to resolve a person's name; leave personId empty for the user's own expenses. accountId is an optional expense account from list_accounts.
+        Use list_card_people to resolve a person's name; leave personId empty for the user's own expenses. accountId is an optional expense account from list_accounts; it can't be an archived one.
         """)]
     public Task<object> CreateCardItem(
         [Description("Statement year, e.g. 2026")] int year,
@@ -72,6 +72,7 @@ public class CardTools(ICardService service, IHttpContextAccessor httpContextAcc
     [McpServerTool(Name = "update_card_item", Idempotent = true)]
     [Description("""
         Edits a card item, seen from the statement of `year`/`month`. Every field replaces the current value, so first read the item with get_card_statement and send back the fields that don't change (currentInstallment is the item's installmentNumber in that month).
+        accountId can't be an archived account.
         For a recurring item that started before this month, fromThisMonth = true keeps earlier statements as they were and applies the change from this month on (e.g. a subscription price increase); false changes it in every month.
         """)]
     public Task<object> UpdateCardItem(

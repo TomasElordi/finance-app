@@ -16,7 +16,7 @@ public class AccountGroupTools(IAccountService accountService, IHttpContextAcces
         httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
 
     [McpServerTool(Name = "list_account_groups")]
-    [Description("Lists the user's rubros (account groups): id, name, nature, how many accounts they hold, the sum of those accounts' balances and whether it's archived. Archived rubros are no longer in use: they take no accounts or budgets, but keep the budgets of past months. Every account belongs to exactly one rubro of its own nature; see each account's rubro in list_accounts.")]
+    [Description("Lists the user's rubros (account groups): id, name, nature, how many accounts they hold (archived ones included), the sum of those accounts' balances and whether it's archived. Archived rubros are no longer in use: they take no accounts or budgets, but keep the budgets of past months. Every account belongs to exactly one rubro of its own nature; see each account's rubro in list_accounts.")]
     public Task<List<AccountGroupResponseDto>> ListAccountGroups()
         => accountService.GetGroupsAsync(CurrentUserId);
 
@@ -45,7 +45,7 @@ public class AccountGroupTools(IAccountService accountService, IHttpContextAcces
             await accountService.MergeGroupAsync(CurrentUserId, sourceGroupId, targetGroupId));
 
     [McpServerTool(Name = "archive_account_group", Idempotent = true)]
-    [Description("Archives a rubro (account group) the user no longer uses, or unarchives it. Only a rubro without accounts can be archived (move them with update_account or use merge_account_groups first). An archived rubro keeps the budgets of past months, which still show in get_budget, but it takes no new accounts, account moves, budgets or merges into it, and replicate_previous_budget skips it, until it's unarchived.")]
+    [Description("Archives a rubro (account group) the user no longer uses, or unarchives it. Only a rubro whose accounts are all archived (or that has none) can be archived: archive its accounts with archive_account, move them with update_account or use merge_account_groups first. An archived rubro keeps the budgets of past months, which still show in get_budget, but it takes no new accounts, account moves, budgets or merges into it, and replicate_previous_budget skips it, until it's unarchived.")]
     public Task<object> ArchiveAccountGroup(
         [Description("Rubro id from list_account_groups")] Guid groupId,
         [Description("True to archive, false to unarchive")] bool archived = true)

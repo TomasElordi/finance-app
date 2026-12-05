@@ -15,7 +15,7 @@ public class EntryTools(IEntryService entryService, IAccountService accountServi
         httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
 
     [McpServerTool(Name = "list_accounts")]
-    [Description("Lists the chart of accounts for the current user: id, name, nature (Asset/Liability/Equity/Income/Expense), current balance and the rubro (groupId, groupName) each account belongs to. Use this to resolve an account name to the AccountId that create_entry needs. Entries always go to accounts, never to rubros.")]
+    [Description("Lists the chart of accounts for the current user: id, name, nature (Asset/Liability/Equity/Income/Expense), current balance, the rubro (groupId, groupName) each account belongs to and whether it's archived. Use this to resolve an account name to the AccountId that create_entry needs. Entries always go to accounts, never to rubros. Archived accounts are no longer in use: don't propose entries or card purchases on them.")]
     public Task<List<AccountResponseDto>> ListAccounts()
         => accountService.GetAccountsAsync(CurrentUserId);
 
@@ -37,6 +37,14 @@ public class EntryTools(IEntryService entryService, IAccountService accountServi
         => McpErrors.Run(async () =>
             await accountService.UpdateAccountAsync(CurrentUserId, accountId, new PutAccountRequestDto { Name = name ?? "", GroupId = groupId }));
 
+    [McpServerTool(Name = "archive_account", Idempotent = true)]
+    [Description("Archives an account the user no longer uses, or unarchives it. An account can be archived only if its balance is exactly 0 (for Income and Expense accounts, usually after close_month) and no running card purchase uses it (installments still to pay, or a recurring charge that hasn't ended); change those purchases' account first. An archived account keeps its entries and still shows in movements and past reports, but takes no new entries or card purchases, and entries that already use it can't be edited or deleted, until it's unarchived. An account inside an archived rubro can't be unarchived: unarchive the rubro or move the account first.")]
+    public Task<object> ArchiveAccount(
+        [Description("Account id from list_accounts")] Guid accountId,
+        [Description("True to archive, false to unarchive")] bool archived = true)
+        => McpErrors.Run(async () =>
+            await accountService.SetAccountArchivedAsync(CurrentUserId, accountId, archived));
+
     [McpServerTool(Name = "close_month")]
     [Description("Closes the PREVIOUS calendar month (not the current one): creates the closing entry that moves the balances of every Income and Expense account, as of that month's last day, to the \"Resultados Anteriores\" equity account. Fails if that month is already closed. Confirm with the user before running it.")]
     public async Task<string> CloseMonth()
@@ -57,7 +65,7 @@ public class EntryTools(IEntryService entryService, IAccountService accountServi
         => entryService.GetEntriesAsync(CurrentUserId, Math.Max(page, 1), Math.Clamp(pageSize, 1, 100));
 
     [McpServerTool(Name = "create_entry")]
-    [Description("Creates a new journal entry (asiento contable). The entry lines must balance: the sum of Debit amounts must equal the sum of Credit amounts. Lines go to accounts (from list_accounts), never to rubros (account groups).")]
+    [Description("Creates a new journal entry (asiento contable). The entry lines must balance: the sum of Debit amounts must equal the sum of Credit amounts. Lines go to accounts (from list_accounts), never to rubros (account groups), and never to archived accounts.")]
     public async Task<string> CreateEntry(
         [Description("Short title for the entry")] string title,
         [Description("Date of the entry, e.g. 2026-09-07")] DateTimeOffset date,
@@ -94,7 +102,7 @@ public class EntryTools(IEntryService entryService, IAccountService accountServi
     }
 
     [McpServerTool(Name = "update_entry", Idempotent = true)]
-    [Description("Replaces a journal entry: title, description, date and all its lines (the old lines are discarded, so send every line, not only the changed ones). The lines must balance like in create_entry. Get the entry and its current lines from list_entries.")]
+    [Description("Replaces a journal entry: title, description, date and all its lines (the old lines are discarded, so send every line, not only the changed ones). The lines must balance like in create_entry. Get the entry and its current lines from list_entries. An entry with a line on an archived account can't be edited, and no line can go to one: unarchive the account first.")]
     public async Task<string> UpdateEntry(
         [Description("Entry id from list_entries")] Guid entryId,
         [Description("Short title for the entry")] string title,
@@ -126,7 +134,7 @@ public class EntryTools(IEntryService entryService, IAccountService accountServi
     }
 
     [McpServerTool(Name = "delete_entry", Destructive = true)]
-    [Description("Deletes a journal entry and reverts its effect on the account balances. Get the id from list_entries. Confirm with the user before deleting.")]
+    [Description("Deletes a journal entry and reverts its effect on the account balances. Get the id from list_entries. An entry with a line on an archived account can't be deleted: unarchive the account first. Confirm with the user before deleting.")]
     public async Task<string> DeleteEntry([Description("Entry id from list_entries")] Guid entryId)
     {
         var result = await McpErrors.Run(async () => await entryService.DeleteEntryAsync(CurrentUserId, entryId)
