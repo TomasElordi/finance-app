@@ -3,7 +3,7 @@ import { getNatureLabel, getNatureOrder } from "../utils/nature";
 import ArchiveRubroButton from "./archive-rubro-button";
 import DeleteRubroForm from "./delete-rubro-form";
 
-// Rubros the user no longer uses. They're empty, and the months where they had a budget still
+// Rubros the user no longer uses. Their accounts are all archived, and the months where they had a budget still
 // show it; here they can be unarchived or deleted.
 export default function ArchivedRubros({ groups }: { groups: AccountGroup[] }) {
   const sorted = [...groups].sort(

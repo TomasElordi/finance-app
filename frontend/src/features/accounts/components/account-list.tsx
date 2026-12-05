@@ -3,8 +3,10 @@ import { groupAccountsByRubro } from "../utils/group-accounts";
 import { getNatureColor, getNatureLabel } from "../utils/nature";
 import RubroCard from "./rubro-card";
 
+// `accounts` are the active ones; `groups` count archived accounts too.
 export default function AccountList({ accounts, groups }: { accounts: Account[]; groups: AccountGroup[] }) {
   const rubros = groupAccountsByRubro(accounts, groups);
+  const accountCount = new Map(groups.map((g) => [g.id, g.accountCount]));
   const natures = [...new Set(rubros.map((r) => r.nature))];
 
   return (
@@ -18,7 +20,12 @@ export default function AccountList({ accounts, groups }: { accounts: Account[];
             </span>
             <div className="grid gap-3 md:grid-cols-2">
               {sameNature.map((rubro) => (
-                <RubroCard key={rubro.id} rubro={rubro} sameNature={sameNature} />
+                <RubroCard
+                  key={rubro.id}
+                  rubro={rubro}
+                  sameNature={sameNature}
+                  accountCount={accountCount.get(rubro.id) ?? rubro.accounts.length}
+                />
               ))}
             </div>
           </section>

@@ -9,4 +9,5 @@ public class AccountResponseDto
     public required decimal Balance { get; set; }
     public required Guid GroupId { get; set; }
     public required string GroupName { get; set; }
+    public required bool Archived { get; set; }
 }

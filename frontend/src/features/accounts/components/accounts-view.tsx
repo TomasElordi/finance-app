@@ -4,11 +4,15 @@ import CreateRubroSheet from "./create-rubro-sheet";
 import AccountsEmptyState from "./accounts-empty-state";
 import AccountList from "./account-list";
 import ArchivedRubros from "./archived-rubros";
+import ArchivedAccounts from "./archived-accounts";
 
 export default function AccountsView({ accounts, groups }: { accounts: Account[]; groups: AccountGroup[] }) {
   // Archived rubros take no accounts, so they're left out of the list and of the new account's rubros.
   const active = groups.filter((g) => !g.archived);
   const archived = groups.filter((g) => g.archived);
+  // Archived accounts go in their own section, wherever their rubro is.
+  const activeAccounts = accounts.filter((a) => !a.archived);
+  const archivedAccounts = accounts.filter((a) => a.archived);
 
   return (
     <div className="p-6 flex flex-col gap-6">
@@ -23,9 +27,10 @@ export default function AccountsView({ accounts, groups }: { accounts: Account[]
       {groups.length === 0 ? (
         <AccountsEmptyState />
       ) : (
-        <AccountList accounts={accounts} groups={active} />
+        <AccountList accounts={activeAccounts} groups={active} />
       )}
 
+      {archivedAccounts.length > 0 && <ArchivedAccounts accounts={archivedAccounts} />}
       {archived.length > 0 && <ArchivedRubros groups={archived} />}
     </div>
   );

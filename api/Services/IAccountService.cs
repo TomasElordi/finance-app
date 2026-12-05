@@ -8,6 +8,7 @@ public interface IAccountService
     Task<AccountResponseDto> CreateAccountAsync(Guid userId, PostAccountRequestDto dto);
     Task<AccountResponseDto> UpdateAccountAsync(Guid userId, Guid accountId, PutAccountRequestDto dto);
     Task<bool> DeleteAccountAsync(Guid userId, Guid accountId);
+    Task<AccountResponseDto> SetAccountArchivedAsync(Guid userId, Guid accountId, bool archived);
 
     Task<List<AccountGroupResponseDto>> GetGroupsAsync(Guid userId);
     Task<AccountGroupResponseDto> CreateGroupAsync(Guid userId, PostAccountGroupRequestDto dto);

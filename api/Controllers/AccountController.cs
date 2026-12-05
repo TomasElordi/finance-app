@@ -27,6 +27,17 @@ public class AccountController(IAccountService accountService) : ApiControllerBa
     public async Task<IActionResult> Put([FromRoute] Guid id, [FromBody] PutAccountRequestDto dto) =>
         Ok(ApiResponse<AccountResponseDto>.Ok(await accountService.UpdateAccountAsync(UserId, id, dto)));
 
+    // Only an account with a zero balance and no running card purchase can be archived.
+    [HttpPost("{id}/archive")]
+    [ProducesResponseType(typeof(ApiResponse<AccountResponseDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Archive([FromRoute] Guid id) =>
+        Ok(ApiResponse<AccountResponseDto>.Ok(await accountService.SetAccountArchivedAsync(UserId, id, true)));
+
+    [HttpPost("{id}/unarchive")]
+    [ProducesResponseType(typeof(ApiResponse<AccountResponseDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Unarchive([FromRoute] Guid id) =>
+        Ok(ApiResponse<AccountResponseDto>.Ok(await accountService.SetAccountArchivedAsync(UserId, id, false)));
+
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete([FromRoute] Guid id) =>
         await accountService.DeleteAccountAsync(UserId, id)

@@ -14,6 +14,9 @@ public class Account
     // Every account belongs to a rubro of its own nature.
     public required Guid GroupId { get; set; }
     public AccountGroup Group { get; set; } = null!;
+    // Out of the selectors and frozen: it takes no entries or card purchases until it's
+    // unarchived. Only an account with a zero balance and no running card purchase can be archived.
+    public bool Archived { get; set; }
     [ConcurrencyCheck]
     public decimal Balance { get; set; } = 0m;
 };
