@@ -69,6 +69,10 @@ namespace api.Migrations
                 onDelete: ReferentialAction.Restrict);
 
             migrationBuilder.Sql(BackfillSql);
+
+            // Supabase's ensure_rls trigger already does this for every new table; stated here
+            // too so the table never relies on that alone to be closed to Supabase's public API.
+            migrationBuilder.Sql("ALTER TABLE account_groups ENABLE ROW LEVEL SECURITY;");
         }
 
         /// <inheritdoc />
