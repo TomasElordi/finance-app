@@ -2,36 +2,129 @@ using api.Data;
 using api.DTOs;
 using api.Exceptions;
 using api.Models;
-using Mapster;
+using api.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace api.Services;
 
 public class AccountService(AppDbContext db) : IAccountService
 {
-    public async Task<List<AccountResponseDto>> GetAccountsAsync(Guid userId)
+    // Created by the month closing, which finds it by name, so it can't be renamed.
+    public const string RetainedEarningsAccountName = "Resultados Anteriores";
+
+    public async Task<List<AccountResponseDto>> GetAccountsAsync(Guid userId) =>
+        await db.Accounts
+            .Where(a => a.UserId == userId)
+            .OrderBy(a => a.Group!.Name).ThenBy(a => a.Name)
+            .Select(a => new AccountResponseDto
+            {
+                Id = a.Id,
+                Name = a.Name,
+                Nature = a.Nature,
+                Balance = a.Balance,
+                GroupId = a.GroupId,
+                GroupName = a.Group!.Name
+            })
+            .ToListAsync();
+
+    // Validated here, not only in the DTOs, because MCP tools call these without going
+    // through model binding.
+    private static string ValidateName(string? raw)
     {
-        var accounts = await db.Accounts.Where(a => a.UserId == userId).ToListAsync();
-        return accounts.Adapt<List<AccountResponseDto>>();
+        var name = raw?.Trim() ?? "";
+        if (name.Length is < 1 or > 100)
+            throw new ValidationException("Name is required and can't exceed 100 characters.");
+        return name;
+    }
+
+    private static void ValidateNature(NatureType nature)
+    {
+        if (!Enum.IsDefined(nature))
+            throw new ValidationException("Invalid account nature.");
+    }
+
+    private Task<bool> AccountNameTakenAsync(Guid userId, NatureType nature, string name, Guid? exceptId = null)
+    {
+        var lowered = name.ToLower();
+        return db.Accounts.AnyAsync(a => a.UserId == userId && a.Nature == nature && a.Name.ToLower() == lowered && a.Id != exceptId);
+    }
+
+    private Task<AccountGroup?> FindGroupByNameAsync(Guid userId, NatureType nature, string name)
+    {
+        var lowered = name.ToLower();
+        return db.AccountGroups.FirstOrDefaultAsync(g => g.UserId == userId && g.Nature == nature && g.Name.ToLower() == lowered);
+    }
+
+    // Another user's rubro is reported as missing, so ids can't be probed.
+    private async Task<AccountGroup> GetOwnGroupAsync(Guid userId, Guid groupId) =>
+        await db.AccountGroups.FirstOrDefaultAsync(g => g.Id == groupId && g.UserId == userId)
+            ?? throw new NotFoundException("Rubro not found.");
+
+    private static void EnsureSameNature(AccountGroup group, NatureType nature)
+    {
+        if (group.Nature != nature)
+            throw new ValidationException($"The rubro \"{group.Name}\" is {group.Nature}; the account must be of the same nature.");
     }
 
     public async Task<AccountResponseDto> CreateAccountAsync(Guid userId, PostAccountRequestDto dto)
     {
-        // Validated here, not only in the DTO, because MCP tools call this without going
-        // through model binding.
-        var name = dto.Name?.Trim() ?? "";
-        if (name.Length is < 1 or > 100)
-            throw new ValidationException("Name is required and can't exceed 100 characters.");
-        if (!Enum.IsDefined(dto.Nature))
-            throw new ValidationException("Invalid account nature.");
-        var lowered = name.ToLower();
-        if (await db.Accounts.AnyAsync(a => a.UserId == userId && a.Nature == dto.Nature && a.Name.ToLower() == lowered))
+        var name = ValidateName(dto.Name);
+        ValidateNature(dto.Nature);
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AccountLock.AcquireAsync(db, userId);
+
+        if (await AccountNameTakenAsync(userId, dto.Nature, name))
             throw new ConflictException($"There's already a {dto.Nature} account named \"{name}\".");
 
-        var account = new Account { Id = Guid.NewGuid(), Name = name, Nature = dto.Nature, UserId = userId };
+        AccountGroup group;
+        if (dto.GroupId is { } groupId)
+        {
+            group = await GetOwnGroupAsync(userId, groupId);
+            EnsureSameNature(group, dto.Nature);
+        }
+        else
+        {
+            // No rubro given: the one of the same name, as the migration did for existing accounts.
+            group = await FindGroupByNameAsync(userId, dto.Nature, name)
+                ?? NewGroup(userId, name, dto.Nature);
+        }
+
+        var account = new Account { Id = Guid.NewGuid(), Name = name, Nature = dto.Nature, UserId = userId, GroupId = group.Id };
         db.Accounts.Add(account);
         await db.SaveChangesAsync();
-        return new AccountResponseDto { Id = account.Id, Name = account.Name, Nature = account.Nature, Balance = account.Balance };
+        await tx.CommitAsync();
+        return ToDto(account, group);
+    }
+
+    public async Task<AccountResponseDto> UpdateAccountAsync(Guid userId, Guid accountId, PutAccountRequestDto dto)
+    {
+        var name = ValidateName(dto.Name);
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AccountLock.AcquireAsync(db, userId);
+
+        var account = await db.Accounts.FirstOrDefaultAsync(a => a.Id == accountId && a.UserId == userId)
+            ?? throw new NotFoundException("Account not found.");
+        var group = await GetOwnGroupAsync(userId, dto.GroupId);
+        EnsureSameNature(group, account.Nature);
+
+        if (name != account.Name)
+        {
+            if (account.Name == RetainedEarningsAccountName && account.Nature == NatureType.Equity)
+                throw new ValidationException($"\"{RetainedEarningsAccountName}\" is used by the month closing and can't be renamed.");
+            if (await AccountNameTakenAsync(userId, account.Nature, name, account.Id))
+                throw new ConflictException($"There's already a {account.Nature} account named \"{name}\".");
+        }
+
+        // A direct update, so it doesn't check Balance (a concurrency token that entries move
+        // under the journal lock, not this one).
+        await db.Accounts
+            .Where(a => a.Id == account.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Name, name).SetProperty(a => a.GroupId, group.Id));
+        await tx.CommitAsync();
+        account.Name = name;
+        return ToDto(account, group);
     }
 
     public async Task<bool> DeleteAccountAsync(Guid userId, Guid accountId)
@@ -45,8 +138,129 @@ public class AccountService(AppDbContext db) : IAccountService
         if (hasEntryLines)
             throw new ConflictException("Cannot delete an account that has associated journal entries.");
 
+        // Its rubro stays, even if empty: it's deleted or merged explicitly.
         db.Accounts.Remove(account);
         await db.SaveChangesAsync();
         return true;
     }
+
+    // ---- Rubros ----
+
+    public async Task<List<AccountGroupResponseDto>> GetGroupsAsync(Guid userId) =>
+        await db.AccountGroups
+            .Where(g => g.UserId == userId)
+            .OrderBy(g => g.Nature).ThenBy(g => g.Name)
+            .Select(g => new AccountGroupResponseDto
+            {
+                Id = g.Id,
+                Name = g.Name,
+                Nature = g.Nature,
+                Balance = g.Accounts.Sum(a => a.Balance),
+                AccountCount = g.Accounts.Count
+            })
+            .ToListAsync();
+
+    public async Task<AccountGroupResponseDto> CreateGroupAsync(Guid userId, PostAccountGroupRequestDto dto)
+    {
+        var name = ValidateName(dto.Name);
+        ValidateNature(dto.Nature);
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AccountLock.AcquireAsync(db, userId);
+
+        if (await FindGroupByNameAsync(userId, dto.Nature, name) != null)
+            throw new ConflictException($"There's already a {dto.Nature} rubro named \"{name}\".");
+
+        var group = NewGroup(userId, name, dto.Nature);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return await GetGroupDtoAsync(group.Id);
+    }
+
+    public async Task<AccountGroupResponseDto> RenameGroupAsync(Guid userId, Guid groupId, PutAccountGroupRequestDto dto)
+    {
+        var name = ValidateName(dto.Name);
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AccountLock.AcquireAsync(db, userId);
+
+        var group = await GetOwnGroupAsync(userId, groupId);
+        if (await FindGroupByNameAsync(userId, group.Nature, name) is { } existing && existing.Id != group.Id)
+            throw new ConflictException($"There's already a {group.Nature} rubro named \"{name}\".");
+
+        group.Name = name;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return await GetGroupDtoAsync(group.Id);
+    }
+
+    public async Task<bool> DeleteGroupAsync(Guid userId, Guid groupId)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AccountLock.AcquireAsync(db, userId);
+
+        var group = await db.AccountGroups.FirstOrDefaultAsync(g => g.Id == groupId && g.UserId == userId);
+        if (group == null)
+            return false;
+        if (await db.Accounts.AnyAsync(a => a.GroupId == groupId))
+            throw new ConflictException("Cannot delete a rubro that has accounts. Move them to another rubro or merge it.");
+
+        db.AccountGroups.Remove(group);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return true;
+    }
+
+    // Moves every account of the source rubro into the target and deletes the source.
+    public async Task<AccountGroupResponseDto> MergeGroupAsync(Guid userId, Guid sourceGroupId, Guid targetGroupId)
+    {
+        if (sourceGroupId == targetGroupId)
+            throw new ValidationException("A rubro can't be merged into itself.");
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AccountLock.AcquireAsync(db, userId);
+
+        var source = await GetOwnGroupAsync(userId, sourceGroupId);
+        var target = await GetOwnGroupAsync(userId, targetGroupId);
+        if (source.Nature != target.Nature)
+            throw new ValidationException("Only rubros of the same nature can be merged.");
+
+        await db.Accounts
+            .Where(a => a.UserId == userId && a.GroupId == source.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.GroupId, target.Id));
+        db.AccountGroups.Remove(source);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return await GetGroupDtoAsync(target.Id);
+    }
+
+    private AccountGroup NewGroup(Guid userId, string name, NatureType nature)
+    {
+        var group = new AccountGroup { Id = Guid.NewGuid(), UserId = userId, Name = name, Nature = nature };
+        db.AccountGroups.Add(group);
+        return group;
+    }
+
+    private Task<AccountGroupResponseDto> GetGroupDtoAsync(Guid groupId) =>
+        db.AccountGroups
+            .Where(g => g.Id == groupId)
+            .Select(g => new AccountGroupResponseDto
+            {
+                Id = g.Id,
+                Name = g.Name,
+                Nature = g.Nature,
+                Balance = g.Accounts.Sum(a => a.Balance),
+                AccountCount = g.Accounts.Count
+            })
+            .SingleAsync();
+
+    private static AccountResponseDto ToDto(Account account, AccountGroup group) => new()
+    {
+        Id = account.Id,
+        Name = account.Name,
+        Nature = account.Nature,
+        Balance = account.Balance,
+        GroupId = group.Id,
+        GroupName = group.Name
+    };
 }

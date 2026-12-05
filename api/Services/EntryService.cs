@@ -12,7 +12,7 @@ namespace api.Services;
 public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
 {
     private static readonly HashSet<NatureType> DebitNormalNatures = [NatureType.Asset, NatureType.Expense];
-    private const string RetainedEarningsAccountName = "Resultados Anteriores";
+    private const string RetainedEarningsAccountName = AccountService.RetainedEarningsAccountName;
     private const string JournalLockPrefix = "journal:";
     // Upper bounds for one request, so a single call can't make the API do unbounded work.
     public const int MaxLinesPerEntry = 50;
@@ -451,7 +451,19 @@ public class EntryService(AppDbContext db, TimeProvider clock) : IEntryService
 
                 if (retainedEarnings == null)
                 {
-                    retainedEarnings = new Account { Id = Guid.NewGuid(), UserId = userId, Name = RetainedEarningsAccountName, Nature = NatureType.Equity, Balance = 0 };
+                    // Every account needs a rubro: this one goes in the rubro of its own name.
+                    // Taken after the journal lock; the account service only takes this one,
+                    // so the two can't deadlock.
+                    await AccountLock.AcquireAsync(db, userId);
+                    var lowered = RetainedEarningsAccountName.ToLower();
+                    var group = await db.AccountGroups
+                        .FirstOrDefaultAsync(g => g.UserId == userId && g.Nature == NatureType.Equity && g.Name.ToLower() == lowered);
+                    if (group == null)
+                    {
+                        group = new AccountGroup { Id = Guid.NewGuid(), UserId = userId, Name = RetainedEarningsAccountName, Nature = NatureType.Equity };
+                        db.AccountGroups.Add(group);
+                    }
+                    retainedEarnings = new Account { Id = Guid.NewGuid(), UserId = userId, Name = RetainedEarningsAccountName, Nature = NatureType.Equity, Balance = 0, GroupId = group.Id };
                     db.Accounts.Add(retainedEarnings);
                     await db.SaveChangesAsync();
                 }

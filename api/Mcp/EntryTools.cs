@@ -15,17 +15,27 @@ public class EntryTools(IEntryService entryService, IAccountService accountServi
         httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
 
     [McpServerTool(Name = "list_accounts")]
-    [Description("Lists the chart of accounts for the current user: id, name, nature (Asset/Liability/Equity/Income/Expense) and current balance. Use this to resolve an account name to the AccountId that create_entry needs.")]
+    [Description("Lists the chart of accounts for the current user: id, name, nature (Asset/Liability/Equity/Income/Expense), current balance and the rubro (groupId, groupName) each account belongs to. Use this to resolve an account name to the AccountId that create_entry needs. Entries always go to accounts, never to rubros.")]
     public Task<List<AccountResponseDto>> ListAccounts()
         => accountService.GetAccountsAsync(CurrentUserId);
 
     [McpServerTool(Name = "create_account")]
-    [Description("Adds an account to the user's chart of accounts. Check list_accounts first to avoid duplicates. Nature: Asset (cash, bank, receivables), Liability (debts, credit card), Equity, Income or Expense (spending categories).")]
+    [Description("Adds an account to the user's chart of accounts, inside a rubro (account group) of the same nature. Check list_accounts first to avoid duplicates, and list_account_groups for the rubro; create the rubro with create_account_group if it doesn't exist. Nature: Asset (cash, bank, receivables), Liability (debts, credit card), Equity, Income or Expense (spending categories).")]
     public Task<object> CreateAccount(
-        [Description("Account name, e.g. \"Supermercado\" or \"Banco Galicia\"")] string name,
-        [Description("'Asset', 'Liability', 'Equity', 'Income' or 'Expense'")] NatureType nature)
+        [Description("Account name, e.g. \"Carnicería\" or \"Banco Galicia\"")] string name,
+        [Description("'Asset', 'Liability', 'Equity', 'Income' or 'Expense'")] NatureType nature,
+        [Description("Id of the rubro (from list_account_groups) the account goes in; it must have the same nature")] Guid groupId)
         => McpErrors.Run(async () =>
-            await accountService.CreateAccountAsync(CurrentUserId, new PostAccountRequestDto { Name = name ?? "", Nature = nature }));
+            await accountService.CreateAccountAsync(CurrentUserId, new PostAccountRequestDto { Name = name ?? "", Nature = nature, GroupId = groupId }));
+
+    [McpServerTool(Name = "update_account", Idempotent = true)]
+    [Description("Renames an account and/or moves it to another rubro of the same nature. Send the current name to only move it, and the current groupId to only rename it (both from list_accounts). Its journal entries and balance don't change.")]
+    public Task<object> UpdateAccount(
+        [Description("Account id from list_accounts")] Guid accountId,
+        [Description("The account's name, new or current")] string name,
+        [Description("The rubro id, new or current (from list_account_groups)")] Guid groupId)
+        => McpErrors.Run(async () =>
+            await accountService.UpdateAccountAsync(CurrentUserId, accountId, new PutAccountRequestDto { Name = name ?? "", GroupId = groupId }));
 
     [McpServerTool(Name = "close_month")]
     [Description("Closes the PREVIOUS calendar month (not the current one): creates the closing entry that moves the balances of every Income and Expense account, as of that month's last day, to the \"Resultados Anteriores\" equity account. Fails if that month is already closed. Confirm with the user before running it.")]
@@ -47,7 +57,7 @@ public class EntryTools(IEntryService entryService, IAccountService accountServi
         => entryService.GetEntriesAsync(CurrentUserId, Math.Max(page, 1), Math.Clamp(pageSize, 1, 100));
 
     [McpServerTool(Name = "create_entry")]
-    [Description("Creates a new journal entry (asiento contable). The entry lines must balance: the sum of Debit amounts must equal the sum of Credit amounts.")]
+    [Description("Creates a new journal entry (asiento contable). The entry lines must balance: the sum of Debit amounts must equal the sum of Credit amounts. Lines go to accounts (from list_accounts), never to rubros (account groups).")]
     public async Task<string> CreateEntry(
         [Description("Short title for the entry")] string title,
         [Description("Date of the entry, e.g. 2026-09-07")] DateTimeOffset date,

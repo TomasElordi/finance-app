@@ -53,6 +53,7 @@ builder.Services.AddApiRateLimiting(builder.Configuration);
 builder.Services.AddMcpServer()
     .WithHttpTransport()
     .WithTools<EntryTools>()
+    .WithTools<AccountGroupTools>()
     .WithTools<SharedExpenseTools>()
     .WithTools<CardTools>()
     .WithTools<ReportTools>()
