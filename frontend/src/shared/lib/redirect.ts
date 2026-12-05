@@ -2,6 +2,13 @@ import { AUTH_PAGES, Page, PAGES } from "./pages";
 
 export const NEXT_PARAM = "next";
 
+// The login the app sends to when the API rejects an access token that hasn't expired yet.
+// The proxy doesn't trust that token there: it tries the refresh token, and shows the login
+// only if that fails too.
+export const SESSION_PARAM = "session";
+export const SESSION_EXPIRED = "expired";
+export const SESSION_EXPIRED_LOGIN = `${PAGES.LOGIN}?${SESSION_PARAM}=${SESSION_EXPIRED}`;
+
 // Where to go after logging in / signing up. Only same-site paths are allowed so the
 // `next` param can't be used to send users to another site (open redirect).
 // The value is parsed the way the browser will (which drops tabs and newlines, so a
