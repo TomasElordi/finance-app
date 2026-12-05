@@ -139,7 +139,7 @@ public class AccountGroupMcpTests(ApiFactory api)
         var food = await user.CreateGroupAsync("Alimentos", NatureType.Expense);
         using var mcp = new McpSession(api, user.Id);
 
-        var result = await mcp.Groups.MergeAccountGroups(butcher.GroupId!.Value, food.Id);
+        var result = await mcp.Groups.MergeAccountGroups(butcher.GroupId, food.Id);
 
         Assert.Equal(1, Assert.IsType<AccountGroupResponseDto>(result).AccountCount);
         Assert.Equal(food.Id, Assert.Single(await user.GetGroupsAsync()).Id);
@@ -169,7 +169,7 @@ public class AccountGroupMcpTests(ApiFactory api)
         var empty = await user.CreateGroupAsync("Vacío", NatureType.Expense);
         using var mcp = new McpSession(api, user.Id);
 
-        var withAccounts = await mcp.Groups.DeleteAccountGroup(account.GroupId!.Value);
+        var withAccounts = await mcp.Groups.DeleteAccountGroup(account.GroupId);
         var deleted = await mcp.Groups.DeleteAccountGroup(empty.Id);
         var missing = await mcp.Groups.DeleteAccountGroup(Guid.NewGuid());
 

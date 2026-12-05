@@ -21,11 +21,12 @@ public class ReportController(IReportService reportService) : ApiControllerBase
 
     [HttpGet("expense-trend")]
     [ProducesResponseType(typeof(ApiResponse<List<MonthlyAmountDto>>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetExpenseTrend([FromQuery] int year, [FromQuery] int month, [FromQuery] int months = 12, [FromQuery] Guid? accountId = null) =>
-        Ok(ApiResponse<List<MonthlyAmountDto>>.Ok(await reportService.GetExpenseTrendAsync(UserId, year, month, months, accountId)));
+    public async Task<IActionResult> GetExpenseTrend([FromQuery] int year, [FromQuery] int month, [FromQuery] int months = 12, [FromQuery] Guid? accountId = null, [FromQuery] Guid? groupId = null) =>
+        Ok(ApiResponse<List<MonthlyAmountDto>>.Ok(await reportService.GetExpenseTrendAsync(UserId, year, month, months, accountId, groupId)));
 
     [HttpGet("account-movements")]
     [ProducesResponseType(typeof(ApiResponse<List<AccountMovementDto>>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetAccountMovements([FromQuery] Guid accountId, [FromQuery] int year, [FromQuery] int month) =>
-        Ok(ApiResponse<List<AccountMovementDto>>.Ok(await reportService.GetAccountMovementsAsync(UserId, accountId, year, month)));
+    // Of one account (accountId) or of every account of a rubro (groupId).
+    public async Task<IActionResult> GetAccountMovements([FromQuery] Guid? accountId, [FromQuery] int year, [FromQuery] int month, [FromQuery] Guid? groupId = null) =>
+        Ok(ApiResponse<List<AccountMovementDto>>.Ok(await reportService.GetAccountMovementsAsync(UserId, accountId, groupId, year, month)));
 }

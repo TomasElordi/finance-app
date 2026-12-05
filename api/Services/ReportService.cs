@@ -17,6 +17,36 @@ public class ReportService(AppDbContext db) : IReportService
         return lines.Sum(l => (isDebitNormal == (l.Type == EntryLineType.Debit)) ? l.Amount : -l.Amount);
     }
 
+    private sealed record Line(Guid AccountId, string Name, NatureType Nature, Guid GroupId, string GroupName, EntryLineType Type, decimal Amount);
+
+    // One line per rubro of the given nature, with the net amount of each of its accounts.
+    // Rubros and accounts are listed from the largest amount down.
+    private static List<ReportGroupLineDto> GroupLines(IEnumerable<Line> lines, NatureType nature) => lines
+        .Where(l => l.Nature == nature)
+        .GroupBy(l => new { l.GroupId, l.GroupName })
+        .Select(g =>
+        {
+            var accounts = g
+                .GroupBy(l => new { l.AccountId, l.Name })
+                .Select(a => new ReportLineDto
+                {
+                    AccountId = a.Key.AccountId,
+                    AccountName = a.Key.Name,
+                    Amount = NetAmount(nature, a.Select(l => (l.Type, l.Amount)))
+                })
+                .OrderByDescending(a => a.Amount).ThenBy(a => a.AccountName)
+                .ToList();
+            return new ReportGroupLineDto
+            {
+                GroupId = g.Key.GroupId,
+                GroupName = g.Key.GroupName,
+                Amount = accounts.Sum(a => a.Amount),
+                Accounts = accounts
+            };
+        })
+        .OrderByDescending(g => g.Amount).ThenBy(g => g.GroupName)
+        .ToList();
+
     public async Task<IncomeStatementDto> GetIncomeStatementAsync(Guid userId, int year, int month)
     {
         Period.Validate(year, month);
@@ -30,30 +60,11 @@ public class ReportService(AppDbContext db) : IReportService
                 (el.Account.Nature == NatureType.Income || el.Account.Nature == NatureType.Expense) &&
                 el.Entry.Date >= periodStart &&
                 el.Entry.Date < periodEnd)
-            .Select(el => new { el.AccountId, el.Account.Name, el.Account.Nature, el.Type, el.Amount })
+            .Select(el => new Line(el.AccountId, el.Account.Name, el.Account.Nature, el.Account.GroupId, el.Account.Group.Name, el.Type, el.Amount))
             .ToListAsync();
 
-        var income = lines
-            .Where(l => l.Nature == NatureType.Income)
-            .GroupBy(l => new { l.AccountId, l.Name })
-            .Select(g => new ReportLineDto
-            {
-                AccountId = g.Key.AccountId,
-                AccountName = g.Key.Name,
-                Amount = NetAmount(NatureType.Income, g.Select(l => (l.Type, l.Amount)))
-            })
-            .ToList();
-
-        var expenses = lines
-            .Where(l => l.Nature == NatureType.Expense)
-            .GroupBy(l => new { l.AccountId, l.Name })
-            .Select(g => new ReportLineDto
-            {
-                AccountId = g.Key.AccountId,
-                AccountName = g.Key.Name,
-                Amount = NetAmount(NatureType.Expense, g.Select(l => (l.Type, l.Amount)))
-            })
-            .ToList();
+        var income = GroupLines(lines, NatureType.Income);
+        var expenses = GroupLines(lines, NatureType.Expense);
 
         var totalIncome = income.Sum(l => l.Amount);
         var totalExpenses = expenses.Sum(l => l.Amount);
@@ -77,19 +88,10 @@ public class ReportService(AppDbContext db) : IReportService
 
         var lines = await db.EntryLines
             .Where(el => el.Entry.UserId == userId && el.Entry.Date < cutoff)
-            .Select(el => new { el.AccountId, el.Account.Name, el.Account.Nature, el.Type, el.Amount })
+            .Select(el => new Line(el.AccountId, el.Account.Name, el.Account.Nature, el.Account.GroupId, el.Account.Group.Name, el.Type, el.Amount))
             .ToListAsync();
 
-        List<ReportLineDto> LinesForNature(NatureType nature) => lines
-            .Where(l => l.Nature == nature)
-            .GroupBy(l => new { l.AccountId, l.Name })
-            .Select(g => new ReportLineDto
-            {
-                AccountId = g.Key.AccountId,
-                AccountName = g.Key.Name,
-                Amount = NetAmount(nature, g.Select(l => (l.Type, l.Amount)))
-            })
-            .ToList();
+        List<ReportGroupLineDto> LinesForNature(NatureType nature) => GroupLines(lines, nature);
 
         var assets = LinesForNature(NatureType.Asset);
         var liabilities = LinesForNature(NatureType.Liability);
@@ -100,7 +102,7 @@ public class ReportService(AppDbContext db) : IReportService
 
         if (netResult != 0)
         {
-            equity.Add(new ReportLineDto { AccountId = Guid.Empty, AccountName = UnclosedResultLineName, Amount = netResult });
+            equity.Add(new ReportGroupLineDto { GroupId = Guid.Empty, GroupName = UnclosedResultLineName, Amount = netResult, Accounts = [] });
         }
 
         return new BalanceSheetDto
@@ -115,9 +117,12 @@ public class ReportService(AppDbContext db) : IReportService
         };
     }
 
-    // Net expenses (debits minus credits, excluding closings) for the `months` months ending at year/month
-    public async Task<List<MonthlyAmountDto>> GetExpenseTrendAsync(Guid userId, int year, int month, int months, Guid? accountId)
+    // Net expenses (debits minus credits, excluding closings) for the `months` months ending at
+    // year/month, of every expense account, one account, or the accounts of one rubro.
+    public async Task<List<MonthlyAmountDto>> GetExpenseTrendAsync(Guid userId, int year, int month, int months, Guid? accountId, Guid? groupId = null)
     {
+        if (accountId != null && groupId != null)
+            throw new ValidationException("Filter by an account or by a rubro, not both.");
         Period.Validate(year, month);
         if (months is < 1 or > 36)
             throw new ValidationException("Months must be between 1 and 36.");
@@ -130,6 +135,7 @@ public class ReportService(AppDbContext db) : IReportService
                 !el.Entry.IsClosing &&
                 el.Account.Nature == NatureType.Expense &&
                 (accountId == null || el.AccountId == accountId) &&
+                (groupId == null || el.Account.GroupId == groupId) &&
                 el.Entry.Date >= periodStart &&
                 el.Entry.Date < periodEnd)
             .GroupBy(el => new { el.Entry.Date.Year, el.Entry.Date.Month, el.Type })
@@ -149,11 +155,17 @@ public class ReportService(AppDbContext db) : IReportService
             .ToList();
     }
 
-    public async Task<List<AccountMovementDto>> GetAccountMovementsAsync(Guid userId, Guid accountId, int year, int month)
+    // Movements of one account, or of every account of one rubro, in a month.
+    public async Task<List<AccountMovementDto>> GetAccountMovementsAsync(Guid userId, Guid? accountId, Guid? groupId, int year, int month)
     {
         Period.Validate(year, month);
-        if (!await db.Accounts.AnyAsync(a => a.Id == accountId && a.UserId == userId))
+        if ((accountId == null) == (groupId == null))
+            throw new ValidationException("Give either an account or a rubro.");
+        // Another user's account or rubro is reported as missing, so ids can't be probed.
+        if (accountId != null && !await db.Accounts.AnyAsync(a => a.Id == accountId && a.UserId == userId))
             throw new NotFoundException("Account not found.");
+        if (groupId != null && !await db.AccountGroups.AnyAsync(g => g.Id == groupId && g.UserId == userId))
+            throw new NotFoundException("Rubro not found.");
         var periodStart = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         var periodEnd = periodStart.AddMonths(1);
 
@@ -161,7 +173,8 @@ public class ReportService(AppDbContext db) : IReportService
             .Where(el =>
                 el.Entry.UserId == userId &&
                 !el.Entry.IsClosing &&
-                el.AccountId == accountId &&
+                (accountId == null || el.AccountId == accountId) &&
+                (groupId == null || el.Account.GroupId == groupId) &&
                 el.Entry.Date >= periodStart &&
                 el.Entry.Date < periodEnd)
             .OrderByDescending(el => el.Entry.Date)
@@ -171,6 +184,8 @@ public class ReportService(AppDbContext db) : IReportService
                 EntryId = el.EntryId,
                 EntryTitle = el.Entry.Title,
                 Date = el.Entry.Date,
+                AccountId = el.AccountId,
+                AccountName = el.Account.Name,
                 Type = el.Type,
                 Amount = el.Amount
             })
