@@ -1,20 +1,21 @@
-import { ReportGroupLine } from "@/src/features/reports/types/report-line";
-import { hasBreakdown } from "@/src/features/reports/utils/rubro-line";
 import PeriodSelector from "@/src/features/budget/components/period-selector";
 import { AccountMovement, MonthlyAmount } from "../types/expenses";
+import { ExpensesView as ExpensesViewKind } from "../utils/expenses-filter";
 import ExpensesTotal from "./expenses-total";
-import ExpenseDistribution from "./expense-distribution";
+import ExpenseDistribution, { DistributionItem } from "./expense-distribution";
 import ExpenseTrendChart from "./expense-trend-chart";
 import AccountMovements from "./account-movements";
+import ExpensesViewTabs from "./expenses-view-tabs";
 
 interface ExpensesViewProps {
   year: number;
   month: number;
+  view: ExpensesViewKind;
   totalExpenses: number;
-  byRubro: ReportGroupLine[];
+  items: DistributionItem[];
   totalTrend: MonthlyAmount[];
-  selectedRubro?: {
-    line: ReportGroupLine;
+  selected?: {
+    item: DistributionItem;
     trend: MonthlyAmount[];
     movements: AccountMovement[];
   };
@@ -23,12 +24,13 @@ interface ExpensesViewProps {
 export default function ExpensesView({
   year,
   month,
+  view,
   totalExpenses,
-  byRubro,
+  items,
   totalTrend,
-  selectedRubro,
+  selected,
 }: ExpensesViewProps) {
-  const selected = selectedRubro?.line;
+  const item = selected?.item;
   const previous = totalTrend.length >= 2 ? totalTrend[totalTrend.length - 2] : undefined;
 
   return (
@@ -42,39 +44,37 @@ export default function ExpensesView({
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         <section className="flex min-w-0 flex-col gap-3">
-          <h2 className="text-sm font-semibold text-muted-foreground">Por rubro</h2>
+          <ExpensesViewTabs view={view} year={year} month={month} />
           <ExpenseDistribution
-            lines={byRubro}
+            items={items}
             total={totalExpenses}
             year={year}
             month={month}
-            selectedGroupId={selected?.groupId}
+            view={view}
+            selectedId={item?.id}
           />
         </section>
 
         <section className="flex min-w-0 flex-col gap-3">
           <h2 className="text-sm font-semibold text-muted-foreground">
-            {selected
-              ? `Últimos 12 meses · ${selected.groupName}`
-              : "Últimos 12 meses · Total"}
+            {item ? `Últimos 12 meses · ${item.name}` : "Últimos 12 meses · Total"}
           </h2>
           <ExpenseTrendChart
-            data={selectedRubro?.trend ?? totalTrend}
+            data={selected?.trend ?? totalTrend}
             year={year}
             month={month}
-            groupId={selected?.groupId}
+            filter={{ view, id: item?.id }}
           />
         </section>
       </div>
 
-      {selectedRubro && selected && (
+      {selected && item && (
         <section className="flex min-w-0 flex-col gap-3">
-          <h2 className="text-sm font-semibold text-muted-foreground">
-            Movimientos · {selected.groupName}
-          </h2>
+          <h2 className="text-sm font-semibold text-muted-foreground">Movimientos · {item.name}</h2>
           <AccountMovements
-            movements={selectedRubro.movements}
-            showAccount={hasBreakdown(selected)}
+            movements={selected.movements}
+            // A rubro with several accounts names the account of each movement
+            showAccount={view === "rubro" && item.breakdown !== undefined}
           />
         </section>
       )}

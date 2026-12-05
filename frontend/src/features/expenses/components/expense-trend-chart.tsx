@@ -9,7 +9,8 @@ import {
 } from "@/src/shared/components/ui/chart";
 import { formatCurrency } from "@/src/features/accounts/utils/format";
 import { MonthlyAmount } from "../types/expenses";
-import { expensesHref, monthLabel } from "../utils/month-label";
+import { monthLabel } from "../utils/month-label";
+import { ExpensesFilter, expensesHref } from "../utils/expenses-filter";
 
 const chartConfig = {
   amount: { label: "Gastado", color: "var(--chart-2)" },
@@ -26,10 +27,10 @@ interface ExpenseTrendChartProps {
   data: MonthlyAmount[];
   year: number;
   month: number;
-  groupId?: string;
+  filter: ExpensesFilter;
 }
 
-export default function ExpenseTrendChart({ data, year, month, groupId }: ExpenseTrendChartProps) {
+export default function ExpenseTrendChart({ data, year, month, filter }: ExpenseTrendChartProps) {
   const router = useRouter();
 
   const rows = data.map((d) => ({
@@ -66,7 +67,7 @@ export default function ExpenseTrendChart({ data, year, month, groupId }: Expens
           className="cursor-pointer"
           onClick={(_, index) => {
             const row = rows[index];
-            router.push(expensesHref(row.year, row.month, groupId), { scroll: false });
+            router.push(expensesHref(row.year, row.month, filter), { scroll: false });
           }}
         >
           {rows.map((row) => (
