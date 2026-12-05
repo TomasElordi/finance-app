@@ -216,19 +216,19 @@ public class AccountTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task Delete_ExpenseAccountWithBudget_RemovesItsBudgets()
+    public async Task Delete_ExpenseAccount_KeepsTheBudgetOfItsRubro()
     {
         var user = await api.CreateUserAsync();
         var account = await user.CreateAccountAsync("Supermercado", NatureType.Expense);
         var upsert = await user.Client.PostJson("/api/budget/bulk",
-            new[] { new { accountId = account.Id, year = 2026, month = 3, amount = 500m } });
+            new[] { new { groupId = account.GroupId, year = 2026, month = 3, amount = 500m } });
         Assert.Equal(HttpStatusCode.OK, upsert.StatusCode);
 
         var response = await user.Client.DeleteAsync($"/api/account/{account.Id}");
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var budgets = await (await user.Client.GetAsync("/api/budget?year=2026&month=3")).ReadData<List<BudgetResponseDto>>();
-        Assert.Empty(budgets);
+        Assert.Equal(500m, Assert.Single(budgets).Amount);
     }
 
     [Fact]

@@ -138,7 +138,7 @@ public class ReportIsolationAndMcpTests(ApiFactory api)
         var (a, chartA, _, _) = await ArrangeAsync();
         using var mcp = new McpSession(api, a.Id);
 
-        var viaMcp = Read<List<AccountMovementDto>>(await mcp.Reports.GetAccountMovements(chartA.Cash.Id, 2026, 3));
+        var viaMcp = Read<List<AccountMovementDto>>(await mcp.Reports.GetAccountMovements(chartA.Cash.Id, null, 2026, 3));
         var viaRest = await MovementsAsync(a, chartA.Cash.Id, 2026, 3);
 
         Assert.Equal(viaRest.Select(m => (m.EntryId, m.Type, m.Amount)), viaMcp.Select(m => (m.EntryId, m.Type, m.Amount)));
@@ -154,7 +154,7 @@ public class ReportIsolationAndMcpTests(ApiFactory api)
         var statement = Read<IncomeStatementDto>(await mcp.Reports.GetIncomeStatement(2026, 3));
         var sheet = Read<BalanceSheetDto>(await mcp.Reports.GetBalanceSheet(2026));
         var trend = Read<List<MonthlyAmountDto>>(await mcp.Reports.GetExpenseTrend(2026, 3, 1, chartA.Groceries.Id));
-        var movements = await mcp.Reports.GetAccountMovements(chartA.Cash.Id, 2026, 3);
+        var movements = await mcp.Reports.GetAccountMovements(chartA.Cash.Id, null, 2026, 3);
 
         Assert.Equal(0m, statement.TotalIncome);
         Assert.Equal(0m, statement.TotalExpenses);
@@ -176,7 +176,7 @@ public class ReportIsolationAndMcpTests(ApiFactory api)
 
         Assert.StartsWith("Validation error:", Assert.IsType<string>(await mcp.Reports.GetIncomeStatement(year, month)));
         Assert.StartsWith("Validation error:", Assert.IsType<string>(await mcp.Reports.GetExpenseTrend(year, month)));
-        Assert.StartsWith("Validation error:", Assert.IsType<string>(await mcp.Reports.GetAccountMovements(Guid.NewGuid(), year, month)));
+        Assert.StartsWith("Validation error:", Assert.IsType<string>(await mcp.Reports.GetAccountMovements(Guid.NewGuid(), null, year, month)));
     }
 
     [Theory]

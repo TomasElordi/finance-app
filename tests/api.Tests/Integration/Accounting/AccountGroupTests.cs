@@ -1,11 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using api.DTOs;
-using api.Migrations;
-using api.Models;
 using api.Models.Enums;
 using api.Tests.Integration.Infrastructure;
-using Microsoft.EntityFrameworkCore;
 using static api.Tests.Integration.Accounting.AccountingApi;
 
 namespace api.Tests.Integration.Accounting;
@@ -305,7 +302,7 @@ public class AccountGroupTests(ApiFactory api)
         var cash = await user.CreateAccountAsync("Caja", NatureType.Asset);
         await user.CreateEntryAsync(Utc(2026, 3, 5), Dr(butcher.Id, 80), Cr(cash.Id, 80));
 
-        var response = await MergeAsync(user, butcher.GroupId!.Value, food.Id);
+        var response = await MergeAsync(user, butcher.GroupId, food.Id);
 
         var merged = await response.ReadData<AccountGroupResponseDto>();
         Assert.Equal(food.Id, merged.Id);
@@ -350,7 +347,7 @@ public class AccountGroupTests(ApiFactory api)
         var target = await owner.CreateGroupAsync("Alimentos", NatureType.Expense);
         var account = await attacker.CreateAccountAsync("Carnicería", NatureType.Expense);
 
-        var response = await MergeAsync(attacker, account.GroupId!.Value, target.Id);
+        var response = await MergeAsync(attacker, account.GroupId, target.Id);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal(account.GroupId, Assert.Single(await attacker.GetAccountsAsync()).GroupId);
@@ -365,7 +362,7 @@ public class AccountGroupTests(ApiFactory api)
         var account = await owner.CreateAccountAsync("Carnicería", NatureType.Expense);
         var target = await attacker.CreateGroupAsync("Alimentos", NatureType.Expense);
 
-        var response = await MergeAsync(attacker, account.GroupId!.Value, target.Id);
+        var response = await MergeAsync(attacker, account.GroupId, target.Id);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal(account.GroupId, Assert.Single(await owner.GetAccountsAsync()).GroupId);
@@ -415,7 +412,7 @@ public class AccountGroupTests(ApiFactory api)
         await user.CreateAccountAsync("Carnicería", NatureType.Expense);
         var other = await user.CreateAccountAsync("Verdulería", NatureType.Expense);
 
-        var response = await PutAccountAsync(user, other.Id, "CARNICERÍA", other.GroupId!.Value);
+        var response = await PutAccountAsync(user, other.Id, "CARNICERÍA", other.GroupId);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -428,7 +425,7 @@ public class AccountGroupTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var account = await user.CreateAccountAsync("Carnicería", NatureType.Expense);
 
-        var response = await PutAccountAsync(user, account.Id, name, account.GroupId!.Value);
+        var response = await PutAccountAsync(user, account.Id, name, account.GroupId);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("Carnicería", Assert.Single(await user.GetAccountsAsync()).Name);
@@ -471,14 +468,14 @@ public class AccountGroupTests(ApiFactory api)
         var retained = await user.CreateAccountAsync("Resultados Anteriores", NatureType.Equity);
         var equity = await user.CreateGroupAsync("Patrimonio", NatureType.Equity);
 
-        var rename = await PutAccountAsync(user, retained.Id, "Otro nombre", retained.GroupId!.Value);
+        var rename = await PutAccountAsync(user, retained.Id, "Otro nombre", retained.GroupId);
         var move = await PutAccountAsync(user, retained.Id, "Resultados Anteriores", equity.Id);
 
         Assert.Equal(HttpStatusCode.BadRequest, rename.StatusCode);
         Assert.Equal(equity.Id, (await move.ReadData<AccountResponseDto>()).GroupId);
     }
 
-    // ---- Month closing and migration ----
+    // ---- Month closing ----
 
     [Fact]
     public async Task CloseMonth_CreatesRetainedEarningsInItsOwnRubro()
@@ -493,33 +490,6 @@ public class AccountGroupTests(ApiFactory api)
         var retained = (await user.GetAccountsAsync()).Single(a => a.Name == "Resultados Anteriores");
         Assert.Equal("Resultados Anteriores", retained.GroupName);
         Assert.Equal(NatureType.Equity, (await user.GetGroupsAsync()).Single(g => g.Id == retained.GroupId).Nature);
-    }
-
-    [Fact]
-    public async Task Backfill_GivesEachAccountWithoutRubroOneOfItsOwn_AndCanRunAgain()
-    {
-        var user = await api.CreateUserAsync();
-        var withRubro = await user.CreateAccountAsync("Carnicería", NatureType.Expense);
-        var legacyId = Guid.NewGuid();
-        await using (var db = api.CreateDbContext())
-        {
-            // An account as old code left it: no rubro.
-            db.Accounts.Add(new Account { Id = legacyId, UserId = user.Id, Name = "Supermercado", Nature = NatureType.Expense, Balance = 12m });
-            await db.SaveChangesAsync();
-
-            await db.Database.ExecuteSqlRawAsync(AddAccountGroups.BackfillSql);
-            await db.Database.ExecuteSqlRawAsync(AddAccountGroups.BackfillSql);
-        }
-
-        var accounts = await user.GetAccountsAsync();
-        var legacy = accounts.Single(a => a.Id == legacyId);
-        Assert.Equal(legacyId, legacy.GroupId);
-        Assert.Equal("Supermercado", legacy.GroupName);
-        Assert.Equal(12m, legacy.Balance);
-        Assert.Equal(withRubro.GroupId, accounts.Single(a => a.Id == withRubro.Id).GroupId);
-        var groups = await user.GetGroupsAsync();
-        Assert.Equal(2, groups.Count);
-        Assert.Equal(NatureType.Expense, groups.Single(g => g.Id == legacyId).Nature);
     }
 
     // ---- Auth ----
