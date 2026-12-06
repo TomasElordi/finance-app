@@ -74,19 +74,23 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         _ = Server;
     }
 
-    // What production does, in the same order: the deploy applies the migrations as the
-    // owner, Supabase turns on RLS for every table (ensure_rls event trigger) and
-    // api/Database/app-role.sql sets up the app's role. Every test then runs as that role,
-    // so a missing grant fails here and not in production.
+    // What production does, in the same order: the app's role already exists (the row level
+    // security policies are for it), the deploy applies the migrations as the owner, Supabase
+    // turns on RLS for every table (ensure_rls event trigger) and api/Database/app-role.sql
+    // sets up the app's role, without BYPASSRLS. Every test then runs as that role, so a
+    // missing grant or policy fails here and not in production.
     private async Task PrepareDatabaseAsync()
     {
+        var appRoleSql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Database", "app-role.sql"));
+        await using var connection = new Npgsql.NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await ExecuteAsync(connection, appRoleSql);
+
         await using (var db = CreateDbContext())
             await db.Database.MigrateAsync();
 
-        await using var connection = new Npgsql.NpgsqlConnection(ConnectionString);
-        await connection.OpenAsync();
         await ExecuteAsync(connection, EnableRlsOnAllTablesSql);
-        await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Database", "app-role.sql")));
+        await ExecuteAsync(connection, appRoleSql);
         await ExecuteAsync(connection, $"ALTER ROLE {AppRole} PASSWORD '{AppRolePassword}'");
     }
 

@@ -79,8 +79,10 @@ var sslSettings = sslMode == "VerifyFull"
 
 var connectionString = $"Host={dbHost};Port={dbPort};Database={dbName};Username={dbUser};Password={dbPassword};{sslSettings}";
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
+builder.Services.AddSingleton<UserContextConnectionInterceptor>();
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
+    options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention()
+        .AddInterceptors(services.GetRequiredService<UserContextConnectionInterceptor>()));
 
 // Two bearer schemes with the same key and issuer but separate audiences (TokenAudiences):
 // Web for the REST API, Mcp for /mcp. Requests pick the scheme by path, and each endpoint's

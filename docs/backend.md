@@ -95,7 +95,8 @@ public class ThingController(IThingService things) : ApiControllerBase
 - Cambio de modelo → `dotnet ef migrations add <Nombre>` desde `api/`. Revisá el SQL generado, y que nada borre datos sin querer.
 - Las migraciones **no** corren al arrancar la app. En producción las aplica el workflow de deploy, una vez por deploy y antes de subir el código nuevo (`dotnet ef migrations bundle`, con el rol dueño de las tablas). Si una falla, el deploy se corta y queda la versión anterior.
 - Por eso toda migración tiene que funcionar con el código que ya está desplegado: agregar columnas nullable o con default, tablas nuevas, índices. Borrar o renombrar algo va en dos deploys (primero el código deja de usarlo, después la migración lo saca).
-- La app se conecta con el rol `finance_app` (`api/Database/app-role.sql`): solo lee y escribe filas, sin DDL y salteando RLS. Las tablas nuevas le quedan habilitadas solas por los `DEFAULT PRIVILEGES`. Si una migración usa un schema que no sea `public`, hay que darle permisos a mano.
+- La app se conecta con el rol `finance_app` (`api/Database/app-role.sql`): solo lee y escribe filas, sin DDL y **con RLS**. Las tablas nuevas le quedan con permisos por los `DEFAULT PRIVILEGES`, pero cerradas hasta que tengan policy: toda migración que crea una tabla le agrega `ENABLE ROW LEVEL SECURITY` y una policy `TO finance_app` (por `user_id = (SELECT app_user_id())`, por el padre o por `app_is_group_member(group_id)`; ver `AddRowLevelSecurityPolicies`). Si una migración usa un schema que no sea `public`, hay que darle permisos a mano.
+- El usuario le llega a Postgres en `app.user_id`, que setea `UserContextConnectionInterceptor` en cada conexión. Una consulta fuera de un request (sin `HttpContext`) no ve datos de usuarios.
 - En local: `dotnet ef database update --connection "<connection string>"` desde `api/`.
 - Índices para toda columna que se filtre seguido (`UserId`, `GroupId`).
 
