@@ -14,7 +14,10 @@ El repo es público. Todo lo que se commitea queda en el historial para siempre.
 
 - La API se conecta como `finance_app` (`api/Database/app-role.sql`): `SELECT`/`INSERT`/`UPDATE`/`DELETE` sobre las tablas de `public`, sin DDL, sin `TRUNCATE` y sin acceso a `__EFMigrationsHistory`. Su contraseña es el secret `POSTGRES_APP_PASSWORD`.
 - El rol dueño (`postgres`, secret `POSTGRES_PASSWORD`) solo lo usa el workflow de deploy para migrar. Nunca llega al Lambda.
-- Supabase activa RLS en todas las tablas (`ensure_rls`), sin policies, para bloquear su API pública (`anon`/`authenticated`). `finance_app` tiene `BYPASSRLS`: la separación entre usuarios la hace la app filtrando por `UserId`. Pendiente: policies de RLS por usuario.
+- **RLS por usuario.** Cada tabla con datos de usuario tiene una policy `TO finance_app` (migración `AddRowLevelSecurityPolicies`): por `user_id`, por el padre (`entry_lines`, `investment_snapshot_groups`, `shared_expense_splits`) o por membresía en el grupo (`app_is_group_member`). La API setea `app.user_id` en cada conexión que abre (`UserContextConnectionInterceptor`), con el usuario autenticado del request o vacío si no hay: sin usuario, las policies no muestran nada. `finance_app` no tiene `BYPASSRLS`. Las tablas de autenticación y de rate limiting (`users`, `refresh_token`, `oauth_*`, `login_failures`, `revoked_tokens`, `rate_limit_counters`) tienen una policy abierta para `finance_app`, porque se usan antes de saber quién es el usuario. `anon` y `authenticated` de Supabase no tienen ninguna policy, así que su Data API sigue bloqueada.
+- Lo que un usuario tiene que hacer sobre filas que todavía no ve (unirse a un grupo por código, chequear que un código de invitación no exista) va en funciones `SECURITY DEFINER` con `search_path` fijo, que solo puede ejecutar `finance_app` y que actúan sobre el usuario de la conexión, nunca sobre uno que llegue por parámetro.
+- **Toda tabla nueva necesita su policy en la misma migración.** Sin policy queda cerrada para la API (`RowLevelSecurityTests.EveryTable_HasRlsEnabledAndAPolicy` lo exige). La regla de filtrar por `UserId` en el service sigue igual: RLS es una segunda barrera, no la reemplaza.
+- Volver atrás en una emergencia: `ALTER ROLE finance_app BYPASSRLS;` en el SQL editor de Supabase (al instante, sin deploy).
 
 ## Autenticación y autorización
 
@@ -68,6 +71,7 @@ dotnet list api package --vulnerable --include-transitive
 ## Checklist para un PR que toca datos
 
 - [ ] La consulta filtra por `userId` o por membresía.
+- [ ] Si la migración crea una tabla, le activa RLS y le pone su policy.
 - [ ] Hay un test de integración que prueba que otro usuario recibe 404 o 403.
 - [ ] Todo número del usuario tiene tope y todo string tiene largo máximo.
 - [ ] Los errores de usuario dan 4xx, nunca 500.
