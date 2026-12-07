@@ -63,6 +63,7 @@ public class ClientRegistrationTests(ApiFactory api)
     [Theory]
     [InlineData("https://claude.ai/api/mcp/auth_callback")]
     [InlineData("https://claude.com/api/mcp/auth_callback")]
+    [InlineData("https://chatgpt.com/connector_platform_oauth_redirect")]
     [InlineData("HTTPS://CLAUDE.AI/callback")]
     [InlineData("https://claude.ai:8443/callback?x=1")]
     [InlineData("http://localhost:6274/oauth/callback")]

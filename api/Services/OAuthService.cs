@@ -33,7 +33,7 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
     // authorization codes. Anyone can register a client, so without this an attacker
     // could register their own redirect and phish a user into authorizing it.
     private HashSet<string> AllowedRedirectHosts =>
-        (configuration["OAuth:AllowedRedirectHosts"] ?? "claude.ai,claude.com")
+        (configuration["OAuth:AllowedRedirectHosts"] ?? "claude.ai,claude.com,chatgpt.com")
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 

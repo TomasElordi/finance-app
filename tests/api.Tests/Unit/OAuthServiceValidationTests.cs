@@ -32,6 +32,8 @@ public class OAuthServiceValidationTests
     [Theory]
     [InlineData("https://claude.ai/api/mcp/auth_callback", true)]
     [InlineData("https://claude.com/cb", true)]
+    [InlineData("https://chatgpt.com/connector_platform_oauth_redirect", true)]
+    [InlineData("https://evil.chatgpt.com/cb", false)]
     [InlineData("https://Claude.AI/cb", true)]
     [InlineData("http://localhost:1234/cb", true)]
     [InlineData("http://127.0.0.1/cb", true)]
