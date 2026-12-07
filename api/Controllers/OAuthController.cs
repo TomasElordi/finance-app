@@ -89,18 +89,24 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
             var (client, secret) = await oauth.RegisterClientAsync(request.ClientName, request.RedirectUris, request.TokenEndpointAuthMethod);
             logger.LogInformation("OAuth client registered: {ClientName} ({ClientId})", client.Name, client.ClientId);
             NoStore();
-            return StatusCode(201, new
+            var body = new Dictionary<string, object?>
             {
-                client_id = client.ClientId,
-                client_secret = secret,
-                client_id_issued_at = new DateTimeOffset(client.CreatedAt).ToUnixTimeSeconds(),
-                client_secret_expires_at = secret is null ? (long?)null : 0,
-                client_name = client.Name,
-                redirect_uris = client.RedirectUris,
-                token_endpoint_auth_method = secret is null ? "none" : request.TokenEndpointAuthMethod,
-                grant_types = new[] { "authorization_code", "refresh_token" },
-                response_types = new[] { "code" }
-            });
+                ["client_id"] = client.ClientId,
+                ["client_id_issued_at"] = new DateTimeOffset(client.CreatedAt).ToUnixTimeSeconds(),
+                ["client_name"] = client.Name,
+                ["redirect_uris"] = client.RedirectUris,
+                ["token_endpoint_auth_method"] = secret is null ? "none" : request.TokenEndpointAuthMethod,
+                ["grant_types"] = new[] { "authorization_code", "refresh_token" },
+                ["response_types"] = new[] { "code" }
+            };
+            // RFC 7591: a public client gets no secret, so both fields are omitted, not null.
+            // Strict clients (ChatGPT) reject client_secret: null.
+            if (secret is not null)
+            {
+                body["client_secret"] = secret;
+                body["client_secret_expires_at"] = 0L;
+            }
+            return StatusCode(201, body);
         }
         catch (OAuthException ex)
         {
