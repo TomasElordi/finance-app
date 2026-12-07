@@ -21,8 +21,8 @@ public class ClientRegistrationTests(ApiFactory api)
         var root = doc.RootElement;
         var clientId = root.GetProperty("client_id").GetString();
         Assert.False(string.IsNullOrEmpty(clientId));
-        Assert.Equal(JsonValueKind.Null, root.GetProperty("client_secret").ValueKind);
-        Assert.Equal(JsonValueKind.Null, root.GetProperty("client_secret_expires_at").ValueKind);
+        Assert.False(root.TryGetProperty("client_secret", out _));
+        Assert.False(root.TryGetProperty("client_secret_expires_at", out _));
         Assert.Equal("none", root.GetProperty("token_endpoint_auth_method").GetString());
         Assert.Equal("Claude", root.GetProperty("client_name").GetString());
         Assert.Equal([OAuthFlow.RedirectUri], root.GetProperty("redirect_uris").EnumerateArray().Select(e => e.GetString()));

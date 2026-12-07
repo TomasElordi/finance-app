@@ -47,10 +47,9 @@ public static class OAuthFlow
         var response = await api.PostRegister(new { client_name = name, redirect_uris = uris, token_endpoint_auth_method = authMethod });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var secret = doc.RootElement.GetProperty("client_secret");
         return new RegisteredClient(
             doc.RootElement.GetProperty("client_id").GetString()!,
-            secret.ValueKind == JsonValueKind.Null ? null : secret.GetString(),
+            doc.RootElement.TryGetProperty("client_secret", out var secret) ? secret.GetString() : null,
             uris[0]);
     }
 
