@@ -38,11 +38,11 @@ public class RubroBudgetAndReportTests(ApiFactory api)
     // ---- Budgets ----
 
     [Fact]
-    public async Task Summary_RubroBudget_AddsUpItsAccounts()
+    public async Task Summary_RubroBudget_IsTheSumOfItsAccounts()
     {
         var user = await api.CreateUserAsync();
         var food = await ArrangeFoodAsync(user);
-        await UpsertAsync(user, Item(food.Group.Id, 2026, 3, 200));
+        await UpsertAsync(user, Item(food.Butcher.Id, 2026, 3, 150), Item(food.Greengrocer.Id, 2026, 3, 50));
 
         var item = Assert.Single(await SummaryAsync(user, 2026, 3));
 
@@ -51,92 +51,139 @@ public class RubroBudgetAndReportTests(ApiFactory api)
         Assert.Equal(200m, item.BudgetedAmount);
         Assert.Equal(150m, item.ActualAmount);
         Assert.Equal(75m, item.Percentage);
-        Assert.Equal(2, item.Accounts.Count);
-        Assert.Equal(120m, item.Accounts.Single(a => a.AccountId == food.Butcher.Id).Amount);
-        Assert.Equal("Verdulería", item.Accounts.Single(a => a.AccountId == food.Greengrocer.Id).AccountName);
+        var butcher = item.Accounts.Single(a => a.AccountId == food.Butcher.Id);
+        Assert.Equal(("Carnicería", 150m, 120m, 80m), (butcher.AccountName, butcher.BudgetedAmount, butcher.ActualAmount, butcher.Percentage));
+        var greengrocer = item.Accounts.Single(a => a.AccountId == food.Greengrocer.Id);
+        Assert.Equal((50m, 30m, 60m), (greengrocer.BudgetedAmount, greengrocer.ActualAmount, greengrocer.Percentage));
     }
 
     [Fact]
-    public async Task Upsert_IncomeRubro_Returns400()
+    public async Task Summary_UnbudgetedAccountThatSpent_CountsForTheRubroWithoutBudget()
     {
         var user = await api.CreateUserAsync();
-        var income = await user.CreateGroupAsync("Ingresos", NatureType.Income);
+        var food = await ArrangeFoodAsync(user);
+        await UpsertAsync(user, Item(food.Butcher.Id, 2026, 3, 200));
 
-        var response = await UpsertAsync(user, Item(income.Id, 2026, 3, 10));
+        var item = Assert.Single(await SummaryAsync(user, 2026, 3));
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal((200m, 150m), (item.BudgetedAmount, item.ActualAmount));
+        var greengrocer = item.Accounts.Single(a => a.AccountId == food.Greengrocer.Id);
+        Assert.Null(greengrocer.BudgetedAmount);
+        Assert.Null(greengrocer.Percentage);
+        Assert.Equal(30m, greengrocer.ActualAmount);
     }
 
     [Fact]
-    public async Task Upsert_AccountIdInsteadOfRubro_Returns400()
+    public async Task Summary_UnbudgetedAccountWithoutSpending_IsNotListed()
+    {
+        var user = await api.CreateUserAsync();
+        var food = await ArrangeFoodAsync(user);
+        await UpsertAsync(user, Item(food.Butcher.Id, 2026, 5, 200));
+
+        var item = Assert.Single(await SummaryAsync(user, 2026, 5));
+
+        Assert.Equal(food.Butcher.Id, Assert.Single(item.Accounts).AccountId);
+    }
+
+    [Fact]
+    public async Task Get_ReturnsTheAccountAndItsRubro()
+    {
+        var user = await api.CreateUserAsync();
+        var food = await ArrangeFoodAsync(user);
+        await UpsertAsync(user, Item(food.Butcher.Id, 2026, 3, 150));
+
+        var budget = Assert.Single(await GetBudgetsAsync(user, 2026, 3));
+
+        Assert.Equal((food.Butcher.Id, "Carnicería", food.Group.Id, "Alimentos", 150m),
+            (budget.AccountId, budget.AccountName, budget.GroupId, budget.GroupName, budget.Amount));
+    }
+
+    [Fact]
+    public async Task Upsert_RubroIdInsteadOfAccount_Returns400()
     {
         var user = await api.CreateUserAsync();
         var food = await ArrangeFoodAsync(user);
 
-        var response = await UpsertAsync(user, Item(food.Butcher.Id, 2026, 3, 10));
+        var response = await UpsertAsync(user, Item(food.Group.Id, 2026, 3, 10));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(await GetBudgetsAsync(user, 2026, 3));
     }
 
     [Fact]
-    public async Task Merge_AddsBudgetsOfTheSameMonthAndMovesTheRest()
+    public async Task Merge_BudgetsFollowTheirAccounts()
     {
         var user = await api.CreateUserAsync();
-        var butcher = await user.CreateAccountAsync("Carnicería", NatureType.Expense);
-        var food = await user.CreateGroupAsync("Alimentos", NatureType.Expense);
-        await UpsertAsync(user, Item(butcher.GroupId, 2026, 3, 100), Item(butcher.GroupId, 2026, 4, 40), Item(food.Id, 2026, 3, 250));
+        var poultry = await user.CreateAccountAsync("Pollería", NatureType.Expense);
+        var food = await ArrangeFoodAsync(user);
+        await UpsertAsync(user, Item(poultry.Id, 2026, 3, 100), Item(food.Greengrocer.Id, 2026, 3, 250));
 
-        var response = await user.Client.PostJson($"/api/account-group/{butcher.GroupId}/merge", new { targetGroupId = food.Id });
+        var response = await user.Client.PostJson($"/api/account-group/{poultry.GroupId}/merge", new { targetGroupId = food.Group.Id });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var march = Assert.Single(await GetBudgetsAsync(user, 2026, 3));
-        Assert.Equal((food.Id, 350m), (march.GroupId, march.Amount));
-        var april = Assert.Single(await GetBudgetsAsync(user, 2026, 4));
-        Assert.Equal((food.Id, 40m), (april.GroupId, april.Amount));
+        var budgets = await GetBudgetsAsync(user, 2026, 3);
+        Assert.Equal(2, budgets.Count);
+        Assert.All(budgets, b => Assert.Equal(food.Group.Id, b.GroupId));
+        Assert.Equal(350m, Assert.Single(await SummaryAsync(user, 2026, 3)).BudgetedAmount);
     }
 
     [Fact]
-    public async Task Merge_SumAboveTheLimit_Returns400AndChangesNothing()
-    {
-        var user = await api.CreateUserAsync();
-        var source = await user.CreateGroupAsync("A", NatureType.Expense);
-        var target = await user.CreateGroupAsync("B", NatureType.Expense);
-        await UpsertAsync(user, Item(source.Id, 2026, 3, global::api.Services.Money.Max), Item(target.Id, 2026, 3, 1));
-
-        var response = await user.Client.PostJson($"/api/account-group/{source.Id}/merge", new { targetGroupId = target.Id });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(2, (await GetBudgetsAsync(user, 2026, 3)).Count);
-        Assert.Equal(2, (await user.GetGroupsAsync()).Count);
-    }
-
-    [Fact]
-    public async Task DeleteGroup_WithBudgets_Returns409()
-    {
-        var user = await api.CreateUserAsync();
-        var group = await user.CreateGroupAsync("Alimentos", NatureType.Expense);
-        await UpsertAsync(user, Item(group.Id, 2026, 3, 100));
-
-        var response = await user.Client.DeleteAsync($"/api/account-group/{group.Id}");
-
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Single(await user.GetGroupsAsync());
-    }
-
-    [Fact]
-    public async Task MoveAccount_BudgetsStayWithTheRubro()
+    public async Task MoveAccount_ItsBudgetMovesToTheNewRubro()
     {
         var user = await api.CreateUserAsync();
         var food = await ArrangeFoodAsync(user);
         var other = await user.CreateGroupAsync("Otros", NatureType.Expense);
-        await UpsertAsync(user, Item(food.Group.Id, 2026, 3, 200));
+        await UpsertAsync(user, Item(food.Butcher.Id, 2026, 3, 150), Item(food.Greengrocer.Id, 2026, 3, 50));
 
         await user.Client.PutAsJsonAsync($"/api/account/{food.Butcher.Id}", new { name = "Carnicería", groupId = other.Id }, Json.Options);
 
-        var item = Assert.Single(await SummaryAsync(user, 2026, 3));
-        Assert.Equal(food.Group.Id, item.GroupId);
-        Assert.Equal(30m, item.ActualAmount);
+        var summary = await SummaryAsync(user, 2026, 3);
+        Assert.Equal(2, summary.Count);
+        var foodItem = summary.Single(s => s.GroupId == food.Group.Id);
+        Assert.Equal((50m, 30m), (foodItem.BudgetedAmount, foodItem.ActualAmount));
+        var otherItem = summary.Single(s => s.GroupId == other.Id);
+        Assert.Equal((150m, 120m), (otherItem.BudgetedAmount, otherItem.ActualAmount));
+    }
+
+    [Fact]
+    public async Task Upsert_ArchivedAccount_Returns400AndSavesNothing()
+    {
+        var user = await api.CreateUserAsync();
+        var food = await ArrangeFoodAsync(user);
+        var unused = await user.CreateAccountAsync("Pescadería", NatureType.Expense, food.Group.Id);
+        Assert.Equal(HttpStatusCode.OK, (await user.Client.PostAsync($"/api/account/{unused.Id}/archive", null)).StatusCode);
+
+        var response = await UpsertAsync(user, Item(food.Butcher.Id, 2026, 3, 10), Item(unused.Id, 2026, 3, 10));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(await GetBudgetsAsync(user, 2026, 3));
+    }
+
+    [Fact]
+    public async Task ReplicatePrevious_SkipsArchivedAccounts()
+    {
+        var user = await api.CreateUserAsync();
+        var food = await ArrangeFoodAsync(user);
+        var unused = await user.CreateAccountAsync("Pescadería", NatureType.Expense, food.Group.Id);
+        await UpsertAsync(user, Item(food.Butcher.Id, 2026, 5, 100), Item(unused.Id, 2026, 5, 40));
+        Assert.Equal(HttpStatusCode.OK, (await user.Client.PostAsync($"/api/account/{unused.Id}/archive", null)).StatusCode);
+
+        var response = await user.Client.PostAsync("/api/budget/replicate-previous?year=2026&month=6", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(food.Butcher.Id, Assert.Single(await GetBudgetsAsync(user, 2026, 6)).AccountId);
+        Assert.Equal(2, (await GetBudgetsAsync(user, 2026, 5)).Count);
+    }
+
+    [Fact]
+    public async Task DeleteGroup_EmptyRubro_Returns204()
+    {
+        var user = await api.CreateUserAsync();
+        var group = await user.CreateGroupAsync("Alimentos", NatureType.Expense);
+
+        var response = await user.Client.DeleteAsync($"/api/account-group/{group.Id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
     // ---- Reports ----
@@ -260,7 +307,7 @@ public class RubroBudgetAndReportTests(ApiFactory api)
         var food = await ArrangeFoodAsync(user);
         using var mcp = new McpSession(api, user.Id);
 
-        var set = await mcp.Budgets.SetBudgets(2026, 3, [new global::api.Mcp.BudgetInput { GroupId = food.Group.Id, Amount = 300 }]);
+        var set = await mcp.Budgets.SetBudgets(2026, 3, [new global::api.Mcp.BudgetInput { AccountId = food.Butcher.Id, Amount = 300 }]);
         var movements = Read<List<AccountMovementDto>>(await mcp.Reports.GetAccountMovements(null, food.Group.Id, 2026, 3));
         var trend = Read<List<MonthlyAmountDto>>(await mcp.Reports.GetExpenseTrend(2026, 3, 1, null, food.Group.Id));
         var statement = Read<IncomeStatementDto>(await mcp.Reports.GetIncomeStatement(2026, 3));

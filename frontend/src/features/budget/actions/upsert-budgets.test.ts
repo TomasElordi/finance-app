@@ -9,8 +9,8 @@ import { upsertBudgetsAction } from "./upsert-budgets";
 
 const fetchMock = vi.mocked(serverFetch);
 const items = [
-  { groupId: "g1", year: 2026, month: 11, amount: 1000 },
-  { groupId: "g2", year: 2026, month: 11, amount: 0 },
+  { accountId: "a1", year: 2026, month: 11, amount: 1000 },
+  { accountId: "a2", year: 2026, month: 11, amount: 0 },
 ];
 
 describe("upsertBudgetsAction", () => {

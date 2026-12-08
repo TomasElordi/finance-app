@@ -14,11 +14,14 @@ public class BudgetService(AppDbContext db) : IBudgetService
         Period.Validate(year, month);
         return await db.Budgets
             .Where(b => b.UserId == userId && b.Year == year && b.Month == month)
+            .OrderBy(b => b.Account.Group.Name).ThenBy(b => b.Account.Name)
             .Select(b => new BudgetResponseDto
             {
                 Id = b.Id,
-                GroupId = b.GroupId,
-                GroupName = b.Group.Name,
+                AccountId = b.AccountId,
+                AccountName = b.Account.Name,
+                GroupId = b.Account.GroupId,
+                GroupName = b.Account.Group.Name,
                 Year = b.Year,
                 Month = b.Month,
                 Amount = b.Amount
@@ -26,7 +29,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
             .ToListAsync();
     }
 
-    // One row per expense rubro and month; more than this in one request isn't a real budget.
+    // One row per expense account and month; more than this in one request isn't a real budget.
     private const int MaxBudgetItems = 500;
 
     public async Task<List<BudgetResponseDto>> UpsertBudgetsAsync(Guid userId, List<UpsertBudgetRequestDto> items)
@@ -53,8 +56,8 @@ public class BudgetService(AppDbContext db) : IBudgetService
                 throw new ValidationException("Budget amount can't be negative.");
             Money.EnsureWithinLimit(item.Amount);
         }
-        if (items.GroupBy(i => (i.GroupId, i.Year, i.Month)).Any(g => g.Count() > 1))
-            throw new ValidationException("Each rubro can appear only once per period.");
+        if (items.GroupBy(i => (i.AccountId, i.Year, i.Month)).Any(g => g.Count() > 1))
+            throw new ValidationException("Each account can appear only once per period.");
     }
 
     private Task LockBudgetsAsync(Guid userId) => BudgetLock.AcquireAsync(db, userId);
@@ -63,30 +66,30 @@ public class BudgetService(AppDbContext db) : IBudgetService
     // all. Runs inside the caller's transaction and budget lock.
     private async Task<List<BudgetResponseDto>> SaveItemsAsync(Guid userId, List<UpsertBudgetRequestDto> items)
     {
-        var groupIds = items.Select(i => i.GroupId).Distinct().ToList();
+        var accountIds = items.Select(i => i.AccountId).Distinct().ToList();
 
-        // Another user's rubro counts as invalid, like an unknown one.
-        var groups = await db.AccountGroups
-            .Where(g => g.UserId == userId && groupIds.Contains(g.Id) && g.Nature == NatureType.Expense)
-            .Select(g => new { g.Id, g.Name, g.Archived })
+        // Another user's account counts as invalid, like an unknown one.
+        var accounts = await db.Accounts
+            .Where(a => a.UserId == userId && accountIds.Contains(a.Id) && a.Nature == NatureType.Expense)
+            .Select(a => new { a.Id, a.Name, a.Archived, a.GroupId, GroupName = a.Group.Name, GroupArchived = a.Group.Archived })
             .ToListAsync();
 
-        if (groups.Count != groupIds.Count)
-            throw new ValidationException("One or more rubros are invalid or not of Expense type.");
+        if (accounts.Count != accountIds.Count)
+            throw new ValidationException("One or more accounts are invalid or not of Expense type.");
         // Its past months stay as they are; it takes no new or changed budgets until unarchived.
-        if (groups.FirstOrDefault(g => g.Archived) is { } archived)
-            throw new ValidationException($"The rubro \"{archived.Name}\" is archived. Unarchive it to budget it.");
-        var groupNames = groups.ToDictionary(g => g.Id, g => g.Name);
+        if (accounts.FirstOrDefault(a => a.Archived || a.GroupArchived) is { } archived)
+            throw new ValidationException($"The account \"{archived.Name}\" is archived. Unarchive it to budget it.");
+        var byId = accounts.ToDictionary(a => a.Id);
 
         var periods = items.Select(i => i.Year * 100 + i.Month).Distinct().ToList();
         var existing = await db.Budgets
-            .Where(b => b.UserId == userId && groupIds.Contains(b.GroupId) && periods.Contains(b.Year * 100 + b.Month))
-            .ToDictionaryAsync(b => (b.GroupId, b.Year, b.Month));
+            .Where(b => b.UserId == userId && accountIds.Contains(b.AccountId) && periods.Contains(b.Year * 100 + b.Month))
+            .ToDictionaryAsync(b => (b.AccountId, b.Year, b.Month));
 
         var saved = new List<Budget>(items.Count);
         foreach (var item in items)
         {
-            if (existing.TryGetValue((item.GroupId, item.Year, item.Month), out var budget))
+            if (existing.TryGetValue((item.AccountId, item.Year, item.Month), out var budget))
             {
                 budget.Amount = item.Amount;
             }
@@ -96,7 +99,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
                 {
                     Id = Guid.NewGuid(),
                     UserId = userId,
-                    GroupId = item.GroupId,
+                    AccountId = item.AccountId,
                     Year = item.Year,
                     Month = item.Month,
                     Amount = item.Amount
@@ -107,14 +110,20 @@ public class BudgetService(AppDbContext db) : IBudgetService
         }
         await db.SaveChangesAsync();
 
-        return saved.Select(b => new BudgetResponseDto
+        return saved.Select(b =>
         {
-            Id = b.Id,
-            GroupId = b.GroupId,
-            GroupName = groupNames[b.GroupId],
-            Year = b.Year,
-            Month = b.Month,
-            Amount = b.Amount
+            var account = byId[b.AccountId];
+            return new BudgetResponseDto
+            {
+                Id = b.Id,
+                AccountId = b.AccountId,
+                AccountName = account.Name,
+                GroupId = account.GroupId,
+                GroupName = account.GroupName,
+                Year = b.Year,
+                Month = b.Month,
+                Amount = b.Amount
+            };
         }).ToList();
     }
 
@@ -136,12 +145,13 @@ public class BudgetService(AppDbContext db) : IBudgetService
         var periodStart = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         var periodEnd = periodStart.AddMonths(1);
 
+        // Each budget counts for its account's current rubro, like the account's spending does.
         var budgets = await db.Budgets
             .Where(b => b.UserId == userId && b.Year == year && b.Month == month)
-            .Select(b => new { b.GroupId, GroupName = b.Group.Name, b.Amount })
+            .Select(b => new { b.AccountId, b.Account.GroupId, GroupName = b.Account.Group.Name, b.Amount })
             .ToListAsync();
 
-        var groupIds = budgets.Select(b => b.GroupId).ToList();
+        var groupIds = budgets.Select(b => b.GroupId).Distinct().ToList();
 
         // Net spending per account of the budgeted rubros: debits minus credits (refunds), the
         // same figure the income statement shows.
@@ -152,31 +162,58 @@ public class BudgetService(AppDbContext db) : IBudgetService
                 !el.Entry.IsClosing &&
                 el.Entry.Date >= periodStart &&
                 el.Entry.Date < periodEnd)
-            .GroupBy(el => new { el.AccountId, el.Account.Name, el.Account.GroupId })
-            .Select(g => new { g.Key.AccountId, g.Key.Name, g.Key.GroupId, Total = g.Sum(el => el.Type == EntryLineType.Debit ? el.Amount : -el.Amount) })
-            .ToListAsync();
+            .GroupBy(el => el.AccountId)
+            .Select(g => new { AccountId = g.Key, Total = g.Sum(el => el.Type == EntryLineType.Debit ? el.Amount : -el.Amount) })
+            .ToDictionaryAsync(a => a.AccountId, a => a.Total);
 
-        return budgets.Select(b =>
-        {
-            var accounts = actuals
-                .Where(a => a.GroupId == b.GroupId)
-                .OrderByDescending(a => a.Total).ThenBy(a => a.Name)
-                .Select(a => new ReportLineDto { AccountId = a.AccountId, AccountName = a.Name, Amount = a.Total })
-                .ToList();
-            var actual = accounts.Sum(a => a.Amount);
-            // A zero budget with any spending counts as fully exceeded
-            var percentage = b.Amount > 0 ? Math.Round(actual / b.Amount * 100, 2) : (actual > 0 ? 100m : 0m);
-            return new BudgetSummaryItemDto
+        // Budgeted accounts, and unbudgeted ones that spent: their spending counts for the rubro too.
+        var accountIds = budgets.Select(b => b.AccountId).Union(actuals.Keys).ToList();
+        var accounts = await db.Accounts
+            .Where(a => a.UserId == userId && accountIds.Contains(a.Id))
+            .Select(a => new { a.Id, a.Name, a.GroupId })
+            .ToListAsync();
+        var budgetByAccount = budgets.ToDictionary(b => b.AccountId, b => b.Amount);
+
+        return budgets
+            .GroupBy(b => new { b.GroupId, b.GroupName })
+            .OrderBy(g => g.Key.GroupName)
+            .Select(g =>
             {
-                GroupId = b.GroupId,
-                GroupName = b.GroupName,
-                BudgetedAmount = b.Amount,
-                ActualAmount = actual,
-                Percentage = percentage,
-                Accounts = accounts
-            };
-        }).ToList();
+                var lines = accounts
+                    .Where(a => a.GroupId == g.Key.GroupId)
+                    .Select(a =>
+                    {
+                        var budgeted = budgetByAccount.TryGetValue(a.Id, out var amount) ? amount : (decimal?)null;
+                        var actual = actuals.GetValueOrDefault(a.Id);
+                        return new BudgetAccountLineDto
+                        {
+                            AccountId = a.Id,
+                            AccountName = a.Name,
+                            BudgetedAmount = budgeted,
+                            ActualAmount = actual,
+                            Percentage = budgeted is { } b ? Percentage(actual, b) : null
+                        };
+                    })
+                    .OrderByDescending(l => l.ActualAmount).ThenBy(l => l.AccountName)
+                    .ToList();
+                var budgetedTotal = g.Sum(b => b.Amount);
+                var actualTotal = lines.Sum(l => l.ActualAmount);
+                return new BudgetSummaryItemDto
+                {
+                    GroupId = g.Key.GroupId,
+                    GroupName = g.Key.GroupName,
+                    BudgetedAmount = budgetedTotal,
+                    ActualAmount = actualTotal,
+                    Percentage = Percentage(actualTotal, budgetedTotal),
+                    Accounts = lines
+                };
+            })
+            .ToList();
     }
+
+    // A zero budget with any spending counts as fully exceeded
+    private static decimal Percentage(decimal actual, decimal budgeted) =>
+        budgeted > 0 ? Math.Round(actual / budgeted * 100, 2) : (actual > 0 ? 100m : 0m);
 
     public async Task<BudgetOverviewDto> GetPeriodOverviewAsync(Guid userId, int year, int month)
     {
@@ -225,13 +262,14 @@ public class BudgetService(AppDbContext db) : IBudgetService
         await using var tx = await db.Database.BeginTransactionAsync();
         await LockBudgetsAsync(userId);
 
-        // Archived rubros are skipped: they keep their budget in the previous month only.
+        // Archived accounts are skipped: they keep their budget in the previous month only.
         var previousBudgets = await db.Budgets
-            .Where(b => b.UserId == userId && b.Year == previous.Year && b.Month == previous.Month && !b.Group.Archived)
+            .Where(b => b.UserId == userId && b.Year == previous.Year && b.Month == previous.Month &&
+                        !b.Account.Archived && !b.Account.Group.Archived)
             .ToListAsync();
 
         if (previousBudgets.Count == 0)
-            throw new ValidationException("No hay presupuesto en el mes anterior para replicar (los rubros archivados no se replican).");
+            throw new ValidationException("No hay presupuesto en el mes anterior para replicar (las cuentas archivadas no se replican).");
 
         var currentHasBudgets = await db.Budgets
             .AnyAsync(b => b.UserId == userId && b.Year == year && b.Month == month);
@@ -240,7 +278,7 @@ public class BudgetService(AppDbContext db) : IBudgetService
             throw new ValidationException("Ya existe un presupuesto cargado para este período.");
 
         var items = previousBudgets
-            .Select(b => new UpsertBudgetRequestDto { GroupId = b.GroupId, Year = year, Month = month, Amount = b.Amount })
+            .Select(b => new UpsertBudgetRequestDto { AccountId = b.AccountId, Year = year, Month = month, Amount = b.Amount })
             .ToList();
 
         ValidateItems(items);

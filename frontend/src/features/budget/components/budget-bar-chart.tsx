@@ -8,7 +8,6 @@ import {
   ChartLegend,
   ChartLegendContent,
 } from "@/src/shared/components/ui/chart";
-import { BudgetSummaryItem } from "../types/period-summary";
 import { formatCurrency } from "@/src/features/accounts/utils/format";
 
 const chartConfig = {
@@ -22,14 +21,14 @@ const chartConfig = {
   },
 };
 
-export default function BudgetBarChart({ items }: { items: BudgetSummaryItem[] }) {
-  if (items.length === 0) return null;
+export interface BudgetBar {
+  name: string;
+  budgetedAmount: number;
+  actualAmount: number;
+}
 
-  const data = items.map((item) => ({
-    name: item.groupName,
-    budgetedAmount: item.budgetedAmount,
-    actualAmount: item.actualAmount,
-  }));
+export default function BudgetBarChart({ data }: { data: BudgetBar[] }) {
+  if (data.length === 0) return null;
 
   return (
     <ChartContainer config={chartConfig} className="h-[260px] w-full">

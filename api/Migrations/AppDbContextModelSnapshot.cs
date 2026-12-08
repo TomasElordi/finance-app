@@ -109,13 +109,13 @@ namespace api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
                     b.Property<decimal>("Amount")
                         .HasColumnType("numeric")
                         .HasColumnName("amount");
-
-                    b.Property<Guid>("GroupId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("group_id");
 
                     b.Property<int>("Month")
                         .HasColumnType("integer")
@@ -132,12 +132,12 @@ namespace api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_budgets");
 
-                    b.HasIndex("GroupId")
-                        .HasDatabaseName("ix_budgets_group_id");
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_budgets_account_id");
 
-                    b.HasIndex("UserId", "GroupId", "Year", "Month")
+                    b.HasIndex("UserId", "AccountId", "Year", "Month")
                         .IsUnique()
-                        .HasDatabaseName("ix_budgets_user_id_group_id_year_month");
+                        .HasDatabaseName("ix_budgets_user_id_account_id_year_month");
 
                     b.ToTable("budgets", (string)null);
                 });
@@ -1273,12 +1273,12 @@ namespace api.Migrations
 
             modelBuilder.Entity("api.Models.Budget", b =>
                 {
-                    b.HasOne("api.Models.AccountGroup", "Group")
+                    b.HasOne("api.Models.Account", "Account")
                         .WithMany()
-                        .HasForeignKey("GroupId")
+                        .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_budgets_account_groups_group_id");
+                        .HasConstraintName("fk_budgets_accounts_account_id");
 
                     b.HasOne("api.Models.User", "User")
                         .WithMany()
@@ -1287,7 +1287,7 @@ namespace api.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_budgets_users_user_id");
 
-                    b.Navigation("Group");
+                    b.Navigation("Account");
 
                     b.Navigation("User");
                 });

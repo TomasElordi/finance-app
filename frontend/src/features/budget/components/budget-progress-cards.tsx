@@ -1,20 +1,8 @@
-"use client";
-
 import { BudgetSummaryItem } from "../types/period-summary";
 import { Card, CardContent, CardHeader, CardTitle } from "@/src/shared/components/ui/card";
 import { formatCurrency } from "@/src/features/accounts/utils/format";
-
-function getStatusColor(percentage: number): string {
-  if (percentage >= 100) return "bg-red-500";
-  if (percentage >= 80) return "bg-yellow-500";
-  return "bg-green-500";
-}
-
-function getStatusTextColor(percentage: number): string {
-  if (percentage >= 100) return "text-red-600";
-  if (percentage >= 80) return "text-yellow-600";
-  return "text-green-600";
-}
+import { statusTextColor } from "../utils/budget-status";
+import BudgetProgressBar from "./budget-progress-bar";
 
 export default function BudgetProgressCards({ items }: { items: BudgetSummaryItem[] }) {
   if (items.length === 0) {
@@ -41,23 +29,25 @@ export default function BudgetProgressCards({ items }: { items: BudgetSummaryIte
               <span className="text-muted-foreground">Presupuestado</span>
               <span className="tabular-nums">{formatCurrency(item.budgetedAmount)}</span>
             </div>
-            <div className="flex flex-col gap-1">
-              <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all ${getStatusColor(item.percentage)}`}
-                  style={{ width: `${Math.min(item.percentage, 100)}%` }}
-                />
-              </div>
-              <span className={`text-xs font-semibold self-end ${getStatusTextColor(item.percentage)}`}>
-                {item.percentage.toFixed(1)}%
-              </span>
-            </div>
-            {item.accounts.length > 1 && (
+            <BudgetProgressBar percentage={item.percentage} />
+            {item.accounts.length > 0 && (
               <ul className="flex flex-col gap-1 border-t pt-2 text-xs text-muted-foreground">
                 {item.accounts.map((a) => (
                   <li key={a.accountId} className="flex justify-between gap-2">
                     <span className="truncate">{a.accountName}</span>
-                    <span className="tabular-nums">{formatCurrency(a.amount)}</span>
+                    {a.budgetedAmount === null ? (
+                      <span className="shrink-0 tabular-nums">
+                        {formatCurrency(a.actualAmount)} · sin presupuesto
+                      </span>
+                    ) : (
+                      <span className="shrink-0 tabular-nums">
+                        <span className={a.percentage !== null ? statusTextColor(a.percentage) : undefined}>
+                          {formatCurrency(a.actualAmount)}
+                        </span>
+                        {" / "}
+                        {formatCurrency(a.budgetedAmount)}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
