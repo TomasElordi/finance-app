@@ -26,7 +26,7 @@ public class ConcurrentBudgetTests(ApiFactory api)
         {
             var user = await api.CreateUserAsync();
             var chart = await user.CreateChartAsync();
-            Guid[] accounts = [chart.Groceries.GroupId, chart.Transport.GroupId];
+            Guid[] accounts = [chart.Groceries.Id, chart.Transport.Id];
 
             var responses = await Task.WhenAll(Enumerable.Range(1, concurrency).Select(k =>
                 UpsertAsync(user, accounts.Select(a => Item(a, 2026, 3, k)).ToArray())));
@@ -34,7 +34,7 @@ public class ConcurrentBudgetTests(ApiFactory api)
             Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
             await using var db = api.CreateDbContext();
             var rows = await db.Budgets.Where(b => b.UserId == user.Id).ToListAsync();
-            Assert.Equal(accounts.Order(), rows.Select(b => b.GroupId).Order());
+            Assert.Equal(accounts.Order(), rows.Select(b => b.AccountId).Order());
             Assert.Single(rows.Select(b => b.Amount).Distinct());
         }
     }
@@ -51,11 +51,11 @@ public class ConcurrentBudgetTests(ApiFactory api)
             {
                 using var mcp = new McpSession(api, user.Id);
                 return await mcp.Budgets.SetBudgets(2026, 3,
-                    [new BudgetInput { GroupId = chart.Groceries.GroupId, Amount = amount }, new BudgetInput { GroupId = chart.Transport.GroupId, Amount = amount }]);
+                    [new BudgetInput { AccountId = chart.Groceries.Id, Amount = amount }, new BudgetInput { AccountId = chart.Transport.Id, Amount = amount }]);
             }
 
             var rest = Task.WhenAll(Enumerable.Range(1, 3).Select(k =>
-                UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, k), Item(chart.Transport.GroupId, 2026, 3, k))));
+                UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, k), Item(chart.Transport.Id, 2026, 3, k))));
             var mcp = Task.WhenAll(Enumerable.Range(4, 3).Select(k => ViaMcp(k)));
             await Task.WhenAll(rest, mcp);
 
@@ -75,7 +75,7 @@ public class ConcurrentBudgetTests(ApiFactory api)
         {
             var user = await api.CreateUserAsync();
             var chart = await user.CreateChartAsync();
-            Assert.Equal(HttpStatusCode.OK, (await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 500), Item(chart.Transport.GroupId, 2026, 3, 100))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 500), Item(chart.Transport.Id, 2026, 3, 100))).StatusCode);
 
             var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
                 user.Client.PostAsync("/api/budget/replicate-previous?year=2026&month=4", null)));
@@ -94,7 +94,7 @@ public class ConcurrentBudgetTests(ApiFactory api)
         var users = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => api.CreateUserAsync()));
         var charts = await Task.WhenAll(users.Select(u => u.CreateChartAsync()));
 
-        var responses = await Task.WhenAll(users.Select((u, i) => UpsertAsync(u, Item(charts[i].Groceries.GroupId, 2026, 3, 100 + i))));
+        var responses = await Task.WhenAll(users.Select((u, i) => UpsertAsync(u, Item(charts[i].Groceries.Id, 2026, 3, 100 + i))));
 
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
         await using var db = api.CreateDbContext();

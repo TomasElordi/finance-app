@@ -11,7 +11,7 @@ namespace api.Tests.Integration.Budget;
 [Collection(ApiCollection.Name)]
 public class BudgetTests(ApiFactory api)
 {
-    internal static object Item(Guid groupId, int year, int month, decimal amount) => new { groupId, year, month, amount };
+    internal static object Item(Guid accountId, int year, int month, decimal amount) => new { accountId, year, month, amount };
 
     internal static Task<HttpResponseMessage> UpsertAsync(TestUser user, params object[] items) =>
         user.Client.PostJson("/api/budget/bulk", items);
@@ -41,7 +41,7 @@ public class BudgetTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
 
-        var response = await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 500), Item(chart.Transport.GroupId, 2026, 3, 120.50m));
+        var response = await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 500), Item(chart.Transport.Id, 2026, 3, 120.50m));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.ReadData<List<BudgetResponseDto>>();
@@ -61,9 +61,9 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        var first = (await (await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 500))).ReadData<List<BudgetResponseDto>>()).Single();
+        var first = (await (await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 500))).ReadData<List<BudgetResponseDto>>()).Single();
 
-        var second = (await (await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 800))).ReadData<List<BudgetResponseDto>>()).Single();
+        var second = (await (await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 800))).ReadData<List<BudgetResponseDto>>()).Single();
 
         Assert.Equal(first.Id, second.Id);
         var budget = Assert.Single(await GetBudgetsAsync(user, 2026, 3));
@@ -77,9 +77,9 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 500), Item(chart.Transport.GroupId, 2026, 3, 100));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 500), Item(chart.Transport.Id, 2026, 3, 100));
 
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 600));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 600));
 
         var budgets = await GetBudgetsAsync(user, 2026, 3);
         Assert.Equal(600m, budgets.Single(b => b.GroupId == chart.Groceries.GroupId).Amount);
@@ -92,7 +92,7 @@ public class BudgetTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
 
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 500), Item(chart.Groceries.GroupId, 2026, 4, 550), Item(chart.Groceries.GroupId, 2027, 3, 600));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 500), Item(chart.Groceries.Id, 2026, 4, 550), Item(chart.Groceries.Id, 2027, 3, 600));
 
         Assert.Equal(500m, Assert.Single(await GetBudgetsAsync(user, 2026, 3)).Amount);
         Assert.Equal(550m, Assert.Single(await GetBudgetsAsync(user, 2026, 4)).Amount);
@@ -106,7 +106,7 @@ public class BudgetTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
 
-        var response = await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 0));
+        var response = await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 0));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(0m, Assert.Single(await GetBudgetsAsync(user, 2026, 3)).Amount);
@@ -120,7 +120,7 @@ public class BudgetTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
 
-        var response = await UpsertAsync(user, Item(chart.Groceries.GroupId, year, month, 10));
+        var response = await UpsertAsync(user, Item(chart.Groceries.Id, year, month, 10));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -136,7 +136,7 @@ public class BudgetTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
 
-        var response = await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 10), Item(chart.Transport.GroupId, year, month, 10));
+        var response = await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 10), Item(chart.Transport.Id, year, month, 10));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(await GetBudgetsAsync(user, 2026, 3));
@@ -148,7 +148,7 @@ public class BudgetTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
 
-        var response = await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, -1));
+        var response = await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, -1));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(await GetBudgetsAsync(user, 2026, 3));
@@ -169,7 +169,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        var items = Enumerable.Range(0, 501).Select(i => Item(chart.Groceries.GroupId, 2000 + i / 12, 1 + i % 12, 1)).ToArray();
+        var items = Enumerable.Range(0, 501).Select(i => Item(chart.Groceries.Id, 2000 + i / 12, 1 + i % 12, 1)).ToArray();
 
         var response = await UpsertAsync(user, items);
 
@@ -186,7 +186,7 @@ public class BudgetTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var account = await user.CreateAccountAsync("No gasto", nature);
 
-        var response = await UpsertAsync(user, Item(account.GroupId, 2026, 3, 10));
+        var response = await UpsertAsync(user, Item(account.Id, 2026, 3, 10));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -197,7 +197,7 @@ public class BudgetTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
 
-        var response = await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 10), Item(Guid.NewGuid(), 2026, 3, 10));
+        var response = await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 10), Item(Guid.NewGuid(), 2026, 3, 10));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(await GetBudgetsAsync(user, 2026, 3));
@@ -219,7 +219,7 @@ public class BudgetTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
 
-        var response = await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 100), Item(chart.Groceries.GroupId, 2026, 3, 200));
+        var response = await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 100), Item(chart.Groceries.Id, 2026, 3, 200));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(await GetBudgetsAsync(user, 2026, 3));
@@ -231,7 +231,7 @@ public class BudgetTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
 
-        var response = await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 100), Item(chart.Groceries.GroupId, 2026, 3, 200));
+        var response = await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 100), Item(chart.Groceries.Id, 2026, 3, 200));
 
         Assert.NotEqual(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.True((await GetBudgetsAsync(user, 2026, 3)).Count <= 1);
@@ -254,7 +254,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        var budget = (await (await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 500))).ReadData<List<BudgetResponseDto>>()).Single();
+        var budget = (await (await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 500))).ReadData<List<BudgetResponseDto>>()).Single();
 
         var response = await user.Client.DeleteAsync($"/api/budget/{budget.Id}");
 
@@ -279,7 +279,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 300), Item(chart.Transport.GroupId, 2026, 3, 300));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 300), Item(chart.Transport.Id, 2026, 3, 300));
         await user.CreateEntryAsync(Utc(2026, 3, 2), Dr(chart.Groceries.Id, 100), Cr(chart.Cash.Id, 100));
         await user.CreateEntryAsync(Utc(2026, 3, 20), Dr(chart.Groceries.Id, 50.50m), Cr(chart.Card.Id, 50.50m));
         // Outside the period: not counted.
@@ -304,7 +304,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 100));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 100));
         await user.CreateEntryAsync(new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero), Dr(chart.Groceries.Id, 1), Cr(chart.Cash.Id, 1));
         await user.CreateEntryAsync(new DateTimeOffset(2026, 3, 31, 23, 59, 59, TimeSpan.Zero), Dr(chart.Groceries.Id, 2), Cr(chart.Cash.Id, 2));
         await user.CreateEntryAsync(new DateTimeOffset(2026, 4, 1, 0, 0, 0, TimeSpan.Zero), Dr(chart.Groceries.Id, 4), Cr(chart.Cash.Id, 4));
@@ -319,7 +319,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 100));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 100));
         await user.CreateEntryAsync(Utc(2026, 3, 2), Dr(chart.Groceries.Id, 250), Cr(chart.Cash.Id, 250));
 
         var item = Assert.Single(await GetSummaryAsync(user, 2026, 3));
@@ -332,7 +332,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 0), Item(chart.Transport.GroupId, 2026, 3, 0));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 0), Item(chart.Transport.Id, 2026, 3, 0));
         await user.CreateEntryAsync(Utc(2026, 3, 2), Dr(chart.Groceries.Id, 10), Cr(chart.Cash.Id, 10));
 
         var summary = await GetSummaryAsync(user, 2026, 3);
@@ -356,7 +356,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 400), Item(chart.Transport.GroupId, 2026, 3, 100));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 400), Item(chart.Transport.Id, 2026, 3, 100));
         await user.CreateEntryAsync(Utc(2026, 3, 1), Dr(chart.Cash.Id, 2000), Cr(chart.Salary.Id, 2000));
         await user.CreateEntryAsync(Utc(2026, 3, 2), Dr(chart.Groceries.Id, 120), Cr(chart.Cash.Id, 120));
         // An expense with no budget still counts as spending.
@@ -389,7 +389,7 @@ public class BudgetTests(ApiFactory api)
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
         var month = InPreviousMonth();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, month.Year, month.Month, 100));
+        await UpsertAsync(user, Item(chart.Groceries.Id, month.Year, month.Month, 100));
         await user.CreateEntryAsync(month, Dr(chart.Cash.Id, 500), Cr(chart.Salary.Id, 500));
         await user.CreateEntryAsync(month, Dr(chart.Groceries.Id, 60), Cr(chart.Cash.Id, 60));
         Assert.Equal(HttpStatusCode.Created, (await user.Client.PostAsync("/api/entry/close-month", null)).StatusCode);
@@ -407,7 +407,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 100));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 100));
         await user.CreateEntryAsync(Utc(2026, 3, 2), Dr(chart.Groceries.Id, 80), Cr(chart.Cash.Id, 80));
         await user.CreateEntryAsync(Utc(2026, 3, 3), Dr(chart.Cash.Id, 30), Cr(chart.Groceries.Id, 30));
 
@@ -441,7 +441,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 400), Item(chart.Transport.GroupId, 2026, 3, 100));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 400), Item(chart.Transport.Id, 2026, 3, 100));
 
         var response = await user.Client.PostAsync("/api/budget/replicate-previous?year=2026&month=4", null);
 
@@ -459,7 +459,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2025, 12, 321));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2025, 12, 321));
 
         var response = await user.Client.PostAsync("/api/budget/replicate-previous?year=2026&month=1", null);
 
@@ -472,7 +472,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 2, 100));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 2, 100));
 
         var response = await user.Client.PostAsync("/api/budget/replicate-previous?year=2026&month=4", null);
 
@@ -485,7 +485,7 @@ public class BudgetTests(ApiFactory api)
     {
         var user = await api.CreateUserAsync();
         var chart = await user.CreateChartAsync();
-        await UpsertAsync(user, Item(chart.Groceries.GroupId, 2026, 3, 400), Item(chart.Groceries.GroupId, 2026, 4, 50));
+        await UpsertAsync(user, Item(chart.Groceries.Id, 2026, 3, 400), Item(chart.Groceries.Id, 2026, 4, 50));
 
         var response = await user.Client.PostAsync("/api/budget/replicate-previous?year=2026&month=4", null);
 

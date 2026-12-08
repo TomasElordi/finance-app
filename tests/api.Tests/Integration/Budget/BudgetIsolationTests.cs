@@ -15,7 +15,7 @@ public class BudgetIsolationTests(ApiFactory api)
     {
         var a = await api.CreateUserAsync();
         var chartA = await a.CreateChartAsync();
-        var budgetA = (await (await UpsertAsync(a, Item(chartA.Groceries.GroupId, 2026, 3, 500))).ReadData<List<BudgetResponseDto>>()).Single();
+        var budgetA = (await (await UpsertAsync(a, Item(chartA.Groceries.Id, 2026, 3, 500))).ReadData<List<BudgetResponseDto>>()).Single();
         await a.CreateEntryAsync(Utc(2026, 3, 2), Dr(chartA.Groceries.Id, 100), Cr(chartA.Cash.Id, 100));
         await a.CreateEntryAsync(Utc(2026, 3, 1), Dr(chartA.Cash.Id, 900), Cr(chartA.Salary.Id, 900));
         var b = await api.CreateUserAsync();
@@ -57,7 +57,7 @@ public class BudgetIsolationTests(ApiFactory api)
     {
         var (a, chartA, budgetA, b, _) = await ArrangeAsync();
 
-        var response = await UpsertAsync(b, Item(chartA.Groceries.GroupId, 2026, 3, 1));
+        var response = await UpsertAsync(b, Item(chartA.Groceries.Id, 2026, 3, 1));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(await GetBudgetsAsync(b, 2026, 3));
@@ -69,7 +69,7 @@ public class BudgetIsolationTests(ApiFactory api)
     {
         var (a, chartA, budgetA, b, chartB) = await ArrangeAsync();
 
-        var response = await UpsertAsync(b, Item(chartB.Groceries.GroupId, 2026, 3, 10), Item(chartA.Transport.GroupId, 2026, 3, 10));
+        var response = await UpsertAsync(b, Item(chartB.Groceries.Id, 2026, 3, 10), Item(chartA.Transport.Id, 2026, 3, 10));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(await GetBudgetsAsync(b, 2026, 3));
@@ -81,7 +81,7 @@ public class BudgetIsolationTests(ApiFactory api)
     {
         var (a, _, budgetA, b, chartB) = await ArrangeAsync();
 
-        var created = (await (await UpsertAsync(b, Item(chartB.Groceries.GroupId, 2026, 3, 77))).ReadData<List<BudgetResponseDto>>()).Single();
+        var created = (await (await UpsertAsync(b, Item(chartB.Groceries.Id, 2026, 3, 77))).ReadData<List<BudgetResponseDto>>()).Single();
 
         Assert.NotEqual(budgetA.Id, created.Id);
         await AssertBudgetOfAUntouchedAsync(a, budgetA);
@@ -124,8 +124,8 @@ public class BudgetIsolationTests(ApiFactory api)
     public async Task ReplicatePrevious_TargetHasOnlyOtherUsersBudget_StillReplicates()
     {
         var (a, chartA, _, b, chartB) = await ArrangeAsync();
-        await UpsertAsync(a, Item(chartA.Groceries.GroupId, 2026, 4, 1));
-        await UpsertAsync(b, Item(chartB.Groceries.GroupId, 2026, 3, 250));
+        await UpsertAsync(a, Item(chartA.Groceries.Id, 2026, 4, 1));
+        await UpsertAsync(b, Item(chartB.Groceries.Id, 2026, 3, 250));
 
         var response = await b.Client.PostAsync("/api/budget/replicate-previous?year=2026&month=4", null);
 

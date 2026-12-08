@@ -31,6 +31,21 @@ public class ArchiveAccountGroupTests(ApiFactory api)
     private static Task<HttpResponseMessage> ReplicateAsync(TestUser user, int year, int month) =>
         user.Client.PostAsync($"/api/budget/replicate-previous?year={year}&month={month}", null);
 
+    // An expense rubro with one account, which is what takes budgets.
+    private static async Task<(AccountGroupResponseDto Group, AccountResponseDto Account)> RubroWithAccountAsync(TestUser user, string name)
+    {
+        var group = await user.CreateGroupAsync(name, NatureType.Expense);
+        var account = await user.CreateAccountAsync(name, NatureType.Expense, group.Id);
+        return (group, account);
+    }
+
+    // Its account first: only a rubro whose accounts are all archived can be archived.
+    private static async Task ArchiveWithAccountAsync(TestUser user, (AccountGroupResponseDto Group, AccountResponseDto Account) rubro)
+    {
+        Assert.Equal(HttpStatusCode.OK, (await user.Client.PostAsync($"/api/account/{rubro.Account.Id}/archive", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ArchiveAsync(user, rubro.Group.Id)).StatusCode);
+    }
+
     // ---- Archiving and unarchiving ----
 
     [Fact]
@@ -94,13 +109,13 @@ public class ArchiveAccountGroupTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task Archive_RubroWithBudgets_IsAllowed()
+    public async Task Archive_RubroWhoseAccountsHaveBudgets_IsAllowed()
     {
         var user = await api.CreateUserAsync();
-        var group = await user.CreateGroupAsync("Gustitos", NatureType.Expense);
-        await UpsertAsync(user, Item(group.Id, 2026, 10, 445_000));
+        var treats = await RubroWithAccountAsync(user, "Gustitos");
+        await UpsertAsync(user, Item(treats.Account.Id, 2026, 10, 445_000));
 
-        Assert.Equal(HttpStatusCode.OK, (await ArchiveAsync(user, group.Id)).StatusCode);
+        await ArchiveWithAccountAsync(user, treats);
     }
 
     [Fact]
@@ -207,27 +222,28 @@ public class ArchiveAccountGroupTests(ApiFactory api)
     public async Task Merge_ArchivedRubroIntoActiveOne_MovesItsBudgets()
     {
         var user = await api.CreateUserAsync();
-        var treats = await user.CreateGroupAsync("Gustitos", NatureType.Expense);
-        await UpsertAsync(user, Item(treats.Id, 2026, 10, 445_000));
-        Assert.Equal(HttpStatusCode.OK, (await ArchiveAsync(user, treats.Id)).StatusCode);
+        var treats = await RubroWithAccountAsync(user, "Gustitos");
+        await UpsertAsync(user, Item(treats.Account.Id, 2026, 10, 445_000));
+        await ArchiveWithAccountAsync(user, treats);
         var food = await user.CreateGroupAsync("Alimentos", NatureType.Expense);
 
-        var response = await user.Client.PostJson($"/api/account-group/{treats.Id}/merge", new { targetGroupId = food.Id });
+        var response = await user.Client.PostJson($"/api/account-group/{treats.Group.Id}/merge", new { targetGroupId = food.Id });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var budget = Assert.Single(await GetBudgetsAsync(user, 2026, 10));
-        Assert.Equal(food.Id, budget.GroupId);
+        Assert.Equal((treats.Account.Id, food.Id), (budget.AccountId, budget.GroupId));
         Assert.Equal(445_000m, budget.Amount);
     }
 
     [Fact]
-    public async Task Budget_ArchivedRubro_Returns400AndSavesNothing()
+    public async Task Budget_AccountOfArchivedRubro_Returns400AndSavesNothing()
     {
         var user = await api.CreateUserAsync();
-        var food = await user.CreateGroupAsync("Alimentos", NatureType.Expense);
-        var archived = await ArchivedGroupAsync(user);
+        var food = await RubroWithAccountAsync(user, "Alimentos");
+        var treats = await RubroWithAccountAsync(user, "Gustitos");
+        await ArchiveWithAccountAsync(user, treats);
 
-        var response = await UpsertAsync(user, Item(food.Id, 2026, 12, 100), Item(archived.Id, 2026, 12, 50));
+        var response = await UpsertAsync(user, Item(food.Account.Id, 2026, 12, 100), Item(treats.Account.Id, 2026, 12, 50));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(await GetBudgetsAsync(user, 2026, 12));
@@ -237,11 +253,11 @@ public class ArchiveAccountGroupTests(ApiFactory api)
     public async Task Budget_ArchivedRubro_CantChangeAPastMonthEither()
     {
         var user = await api.CreateUserAsync();
-        var group = await user.CreateGroupAsync("Gustitos", NatureType.Expense);
-        await UpsertAsync(user, Item(group.Id, 2026, 10, 445_000));
-        await ArchiveAsync(user, group.Id);
+        var treats = await RubroWithAccountAsync(user, "Gustitos");
+        await UpsertAsync(user, Item(treats.Account.Id, 2026, 10, 445_000));
+        await ArchiveWithAccountAsync(user, treats);
 
-        var response = await UpsertAsync(user, Item(group.Id, 2026, 10, 1));
+        var response = await UpsertAsync(user, Item(treats.Account.Id, 2026, 10, 1));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(445_000m, Assert.Single(await GetBudgetsAsync(user, 2026, 10)).Amount);
@@ -251,10 +267,12 @@ public class ArchiveAccountGroupTests(ApiFactory api)
     public async Task Budget_AfterUnarchive_IsAccepted()
     {
         var user = await api.CreateUserAsync();
-        var group = await ArchivedGroupAsync(user);
-        await UnarchiveAsync(user, group.Id);
+        var treats = await RubroWithAccountAsync(user, "Gustitos");
+        await ArchiveWithAccountAsync(user, treats);
+        await UnarchiveAsync(user, treats.Group.Id);
+        await user.Client.PostAsync($"/api/account/{treats.Account.Id}/unarchive", null);
 
-        var response = await UpsertAsync(user, Item(group.Id, 2026, 12, 50));
+        var response = await UpsertAsync(user, Item(treats.Account.Id, 2026, 12, 50));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(50m, Assert.Single(await GetBudgetsAsync(user, 2026, 12)).Amount);
@@ -266,10 +284,10 @@ public class ArchiveAccountGroupTests(ApiFactory api)
     public async Task PastMonth_StillShowsArchivedRubroBudget()
     {
         var user = await api.CreateUserAsync();
-        var group = await user.CreateGroupAsync("Gustitos", NatureType.Expense);
-        await UpsertAsync(user, Item(group.Id, 2026, 10, 445_000));
+        var treats = await RubroWithAccountAsync(user, "Gustitos");
+        await UpsertAsync(user, Item(treats.Account.Id, 2026, 10, 445_000));
 
-        await ArchiveAsync(user, group.Id);
+        await ArchiveWithAccountAsync(user, treats);
 
         var budget = Assert.Single(await GetBudgetsAsync(user, 2026, 10));
         Assert.Equal("Gustitos", budget.GroupName);
@@ -284,16 +302,16 @@ public class ArchiveAccountGroupTests(ApiFactory api)
     public async Task Replicate_SkipsArchivedRubros()
     {
         var user = await api.CreateUserAsync();
-        var food = await user.CreateGroupAsync("Alimentos", NatureType.Expense);
-        var treats = await user.CreateGroupAsync("Gustitos", NatureType.Expense);
-        await UpsertAsync(user, Item(food.Id, 2026, 11, 300), Item(treats.Id, 2026, 11, 445_000));
-        await ArchiveAsync(user, treats.Id);
+        var food = await RubroWithAccountAsync(user, "Alimentos");
+        var treats = await RubroWithAccountAsync(user, "Gustitos");
+        await UpsertAsync(user, Item(food.Account.Id, 2026, 11, 300), Item(treats.Account.Id, 2026, 11, 445_000));
+        await ArchiveWithAccountAsync(user, treats);
 
         var response = await ReplicateAsync(user, 2026, 12);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var budget = Assert.Single(await GetBudgetsAsync(user, 2026, 12));
-        Assert.Equal(food.Id, budget.GroupId);
+        Assert.Equal(food.Group.Id, budget.GroupId);
         Assert.Equal(300m, budget.Amount);
         Assert.Equal(2, (await GetBudgetsAsync(user, 2026, 11)).Count);
     }
@@ -302,9 +320,9 @@ public class ArchiveAccountGroupTests(ApiFactory api)
     public async Task Replicate_OnlyArchivedRubrosInPreviousMonth_Returns400()
     {
         var user = await api.CreateUserAsync();
-        var treats = await user.CreateGroupAsync("Gustitos", NatureType.Expense);
-        await UpsertAsync(user, Item(treats.Id, 2026, 11, 445_000));
-        await ArchiveAsync(user, treats.Id);
+        var treats = await RubroWithAccountAsync(user, "Gustitos");
+        await UpsertAsync(user, Item(treats.Account.Id, 2026, 11, 445_000));
+        await ArchiveWithAccountAsync(user, treats);
 
         var response = await ReplicateAsync(user, 2026, 12);
 
@@ -362,15 +380,16 @@ public class ArchiveAccountGroupTests(ApiFactory api)
     public async Task Mcp_CreateAccountAndBudgetInArchivedRubro_AreRejected()
     {
         var user = await api.CreateUserAsync();
-        var group = await ArchivedGroupAsync(user);
+        var treats = await RubroWithAccountAsync(user, "Gustitos");
+        await ArchiveWithAccountAsync(user, treats);
         using var mcp = new McpSession(api, user.Id);
 
-        var account = await mcp.Entries.CreateAccount("Helado", NatureType.Expense, group.Id);
-        var budget = await mcp.Budgets.SetBudgets(2026, 12, [new BudgetInput { GroupId = group.Id, Amount = 10 }]);
+        var account = await mcp.Entries.CreateAccount("Helado", NatureType.Expense, treats.Group.Id);
+        var budget = await mcp.Budgets.SetBudgets(2026, 12, [new BudgetInput { AccountId = treats.Account.Id, Amount = 10 }]);
 
         Assert.StartsWith("Validation error:", Assert.IsType<string>(account));
         Assert.StartsWith("Validation error:", Assert.IsType<string>(budget));
-        Assert.Empty(await user.GetAccountsAsync());
+        Assert.Single(await user.GetAccountsAsync());
         Assert.Empty(await GetBudgetsAsync(user, 2026, 12));
     }
 
@@ -378,14 +397,14 @@ public class ArchiveAccountGroupTests(ApiFactory api)
     public async Task Mcp_Replicate_SkipsArchivedRubros()
     {
         var user = await api.CreateUserAsync();
-        var food = await user.CreateGroupAsync("Alimentos", NatureType.Expense);
-        var treats = await user.CreateGroupAsync("Gustitos", NatureType.Expense);
-        await UpsertAsync(user, Item(food.Id, 2026, 11, 300), Item(treats.Id, 2026, 11, 445_000));
-        await ArchiveAsync(user, treats.Id);
+        var food = await RubroWithAccountAsync(user, "Alimentos");
+        var treats = await RubroWithAccountAsync(user, "Gustitos");
+        await UpsertAsync(user, Item(food.Account.Id, 2026, 11, 300), Item(treats.Account.Id, 2026, 11, 445_000));
+        await ArchiveWithAccountAsync(user, treats);
         using var mcp = new McpSession(api, user.Id);
 
         var result = Assert.IsType<List<BudgetResponseDto>>(await mcp.Budgets.ReplicatePreviousBudget(2026, 12));
 
-        Assert.Equal(food.Id, Assert.Single(result).GroupId);
+        Assert.Equal(food.Group.Id, Assert.Single(result).GroupId);
     }
 }

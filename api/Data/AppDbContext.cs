@@ -54,9 +54,9 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Budget>(e =>
         {
-            e.HasIndex(b => new { b.UserId, b.GroupId, b.Year, b.Month }).IsUnique();
-            // A rubro with budgets can't be deleted (checked in AccountService; merging moves them).
-            e.HasOne(b => b.Group).WithMany().HasForeignKey(b => b.GroupId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(b => new { b.UserId, b.AccountId, b.Year, b.Month }).IsUnique();
+            // An account with budgets can't be deleted (checked in AccountService).
+            e.HasOne(b => b.Account).WithMany().HasForeignKey(b => b.AccountId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Person>()

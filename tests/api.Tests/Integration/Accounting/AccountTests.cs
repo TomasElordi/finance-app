@@ -216,19 +216,34 @@ public class AccountTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task Delete_ExpenseAccount_KeepsTheBudgetOfItsRubro()
+    public async Task Delete_AccountWithBudgets_Returns409AndKeepsBoth()
     {
         var user = await api.CreateUserAsync();
         var account = await user.CreateAccountAsync("Supermercado", NatureType.Expense);
         var upsert = await user.Client.PostJson("/api/budget/bulk",
-            new[] { new { groupId = account.GroupId, year = 2026, month = 3, amount = 500m } });
+            new[] { new { accountId = account.Id, year = 2026, month = 3, amount = 500m } });
         Assert.Equal(HttpStatusCode.OK, upsert.StatusCode);
 
         var response = await user.Client.DeleteAsync($"/api/account/{account.Id}");
 
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Single(await user.GetAccountsAsync());
         var budgets = await (await user.Client.GetAsync("/api/budget?year=2026&month=3")).ReadData<List<BudgetResponseDto>>();
         Assert.Equal(500m, Assert.Single(budgets).Amount);
+    }
+
+    [Fact]
+    public async Task Delete_AccountAfterRemovingItsBudget_Returns204()
+    {
+        var user = await api.CreateUserAsync();
+        var account = await user.CreateAccountAsync("Supermercado", NatureType.Expense);
+        var budget = Assert.Single(await (await user.Client.PostJson("/api/budget/bulk",
+            new[] { new { accountId = account.Id, year = 2026, month = 3, amount = 500m } })).ReadData<List<BudgetResponseDto>>());
+        Assert.Equal(HttpStatusCode.NoContent, (await user.Client.DeleteAsync($"/api/budget/{budget.Id}")).StatusCode);
+
+        var response = await user.Client.DeleteAsync($"/api/account/{account.Id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
     [Fact]
