@@ -136,6 +136,20 @@ public class CashflowService(AppDbContext db, TimeProvider clock) : ICashflowSer
                 ? "Tenés gastos de tarjeta pero ninguna tarjeta cargada: cargala con su día de vencimiento para proyectar el pago."
                 : "Hay gastos de tarjeta sin tarjeta asignada: no se proyecta su pago.");
 
+        // The user's own items per card and expense account (someone else's share isn't theirs to budget).
+        var byAccount = (await CardService.ActiveIn(db.CardItems, userId, index)
+                .Where(i => i.CardId != null && i.AccountId != null && i.PersonId == null)
+                .GroupBy(i => new { i.CardId, i.AccountId })
+                .Select(g => new
+                {
+                    g.Key.CardId,
+                    g.Key.AccountId,
+                    Total = g.Sum(i => i.Type == CardItemType.Credit ? -i.Amount : i.Amount)
+                })
+                .ToListAsync())
+            .GroupBy(x => x.CardId!.Value)
+            .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<Guid, decimal>)g.ToDictionary(x => x.AccountId!.Value, x => x.Total));
+
         var liabilityIds = cards.Where(c => c.LiabilityAccountId != null).Select(c => c.LiabilityAccountId!.Value).ToList();
         var paidLiabilities = await db.EntryLines
             .Where(l => liabilityIds.Contains(l.AccountId) && l.Type == EntryLineType.Debit && l.Entry.UserId == userId &&
@@ -157,7 +171,8 @@ public class CashflowService(AppDbContext db, TimeProvider clock) : ICashflowSer
                 statement.Where(s => s.CardId == c.Id).Sum(s => s.Total),
                 PaidManually: markedPaid.Contains(c.Id),
                 CardId: c.Id,
-                PaidByLiability: c.LiabilityAccountId is { } l && paidLiabilities.Contains(l)))
+                PaidByLiability: c.LiabilityAccountId is { } l && paidLiabilities.Contains(l),
+                ByAccount: byAccount.GetValueOrDefault(c.Id)))
             .ToList();
 
         var startDay = new DateOnly(year, month, 1);

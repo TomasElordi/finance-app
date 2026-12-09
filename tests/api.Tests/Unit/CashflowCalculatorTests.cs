@@ -214,6 +214,48 @@ public class CashflowCalculatorTests
     }
 
     [Fact]
+    public void Calculate_PendingCardItemsOfABudgetedAccount_CountAgainstThatBudget()
+    {
+        var internet = Guid.NewGuid();
+        var groceries = Guid.NewGuid();
+        var days = Run(opening: 0m, months: [December(
+            budgets: [new(internet, "Internet", 300m, 0m, 10), new(groceries, "Super", 1000m, 0m, null)],
+            cards: [new("Visa", 20, 1100m, false, ByAccount: new Dictionary<Guid, decimal> { [internet] = 300m, [groceries] = 400m })])]);
+
+        // The card takes 1,100 on the 20th; Internet is covered by it and groceries only have
+        // 1,000 - 400 = 600 left to spread: 1,700 in all, not 2,400.
+        Assert.DoesNotContain(days.SelectMany(d => d.Movements), m => m.Kind == CashflowMovementKind.FixedBudget);
+        Assert.Equal(-1100m, Assert.Single(Day(days, Dec(20)).Movements, m => m.Kind == CashflowMovementKind.Card).Amount);
+        Assert.Equal(-600m, days.SelectMany(d => d.Movements).Where(m => m.Kind == CashflowMovementKind.VariableBudget).Sum(m => m.Amount));
+        Assert.Equal(-1700m, days[^1].Closing);
+    }
+
+    [Theory]
+    [InlineData(20, true)]   // marked as paid: the payment is already booked as spent
+    [InlineData(5, false)]   // already due: assumed paid
+    public void Calculate_PaidCardItems_DontCountAgainstTheBudgetAgain(int dueDay, bool paid)
+    {
+        var internet = Guid.NewGuid();
+        var days = Run(opening: 0m, months: [December(
+            budgets: [new(internet, "Internet", 300m, 100m, 15)],
+            cards: [new("Visa", dueDay, 100m, paid, ByAccount: new Dictionary<Guid, decimal> { [internet] = 100m })])]);
+
+        Assert.Equal(-200m, Assert.Single(Day(days, Dec(15)).Movements).Amount);
+    }
+
+    [Fact]
+    public void Calculate_CardCreditsOnABudgetedAccount_GiveBudgetBack()
+    {
+        var groceries = Guid.NewGuid();
+        var days = Run(opening: 0m, months: [December(
+            budgets: [new(groceries, "Super", 500m, 0m, 25)],
+            cards: [new("Visa", 20, 0m, false, ByAccount: new Dictionary<Guid, decimal> { [groceries] = 0m })])]);
+
+        // A statement that nets to zero projects nothing; the whole budget is still ahead.
+        Assert.Equal(-500m, Assert.Single(Day(days, Dec(25)).Movements).Amount);
+    }
+
+    [Fact]
     public void Calculate_WindowIntoNextMonth_ProjectsNextMonthFromItsFirstDay()
     {
         var january = new MonthPlan(2027, 1,
