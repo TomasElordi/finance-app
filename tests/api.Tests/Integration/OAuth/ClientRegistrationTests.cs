@@ -76,11 +76,34 @@ public class ClientRegistrationTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
+    // The body Gemini's custom MCP connector sends: three relay hosts times two path shapes,
+    // asking for client_secret_post.
+    [Fact]
+    public async Task Register_GeminiConnector_Returns201WithSecretAndAllSixUris()
+    {
+        var uris = new[] { "oauth-redirect-sandbox", "oauth-redirect-test", "oauth-redirect" }
+            .SelectMany(host => new[] { "r", "a" }.Select(shape =>
+                $"https://{host}.googleusercontent.com/{shape}/user_bound_custom-mcp-123-finance"))
+            .ToArray();
+
+        var response = await api.PostRegister(new
+        {
+            client_name = "Gemini", redirect_uris = uris, token_endpoint_auth_method = "client_secret_post",
+            grant_types = new[] { "authorization_code", "refresh_token" }, response_types = new[] { "code" },
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.False(string.IsNullOrEmpty(doc.RootElement.GetProperty("client_secret").GetString()));
+        Assert.Equal(uris, doc.RootElement.GetProperty("redirect_uris").EnumerateArray().Select(e => e.GetString()));
+    }
+
     [Theory]
     [InlineData("http://claude.ai/callback")]            // not https
     [InlineData("https://evil.example/callback")]        // host not allowed
     [InlineData("https://claude.ai.evil.example/cb")]    // suffix trick
     [InlineData("https://evilclaude.ai/cb")]
+    [InlineData("https://evil.googleusercontent.com/cb")] // only Google's OAuth relay hosts
     [InlineData("https://evil.example/https://claude.ai/cb")]
     [InlineData("https://localhost.evil.example/cb")]
     [InlineData("http://127.0.0.1.nip.io/cb")]
@@ -127,16 +150,16 @@ public class ClientRegistrationTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task Register_FiveRedirectUris_Returns201()
+    public async Task Register_TenRedirectUris_Returns201()
     {
-        var uris = Enumerable.Range(0, 5).Select(i => $"https://claude.ai/cb/{i}").ToArray();
+        var uris = Enumerable.Range(0, 10).Select(i => $"https://claude.ai/cb/{i}").ToArray();
         Assert.Equal(HttpStatusCode.Created, (await api.PostRegister(new { redirect_uris = uris })).StatusCode);
     }
 
     [Fact]
-    public async Task Register_MoreThanFiveRedirectUris_Returns400()
+    public async Task Register_MoreThanTenRedirectUris_Returns400()
     {
-        var uris = Enumerable.Range(0, 6).Select(i => $"https://claude.ai/cb/{i}").ToArray();
+        var uris = Enumerable.Range(0, 11).Select(i => $"https://claude.ai/cb/{i}").ToArray();
 
         var response = await api.PostRegister(new { redirect_uris = uris });
 

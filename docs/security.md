@@ -26,7 +26,7 @@ El repo es público. Todo lo que se commitea queda en el historial para siempre.
 - Login: el mismo mensaje para un email inexistente y para una contraseña incorrecta. Los fallos se cuentan por email **y dirección del cliente**: 5 en 15 minutos bloquean esa dirección para esa cuenta (no a su dueño desde otra), y 50 desde todas las direcciones juntas bloquean la cuenta. Un login correcto limpia solo los fallos de su propia dirección.
 - Registro: un email ya usado responde con un mensaje genérico (`AuthService.RegistrationFailedMessage`), y después de 3 registros con emails ya usados desde una dirección en una hora, esa dirección no puede registrarse hasta que termine la hora.
 - OAuth/MCP:
-  - Las `redirect_uri` solo pueden apuntar a hosts permitidos (`OAuth:AllowedRedirectHosts`; por defecto claude.ai, claude.com y chatgpt.com) o a loopback.
+  - Las `redirect_uri` solo pueden apuntar a hosts permitidos (`OAuth:AllowedRedirectHosts`; por defecto claude.ai, claude.com, chatgpt.com y los tres hosts del relay OAuth de Gemini: `oauth-redirect`, `oauth-redirect-test` y `oauth-redirect-sandbox` en googleusercontent.com, comparados por host exacto) o a loopback. Se aceptan hasta 10 por cliente: Gemini registra 6.
   - PKCE es obligatorio.
   - Los codes son de un solo uso y duran 5 minutos.
   - Los clientes se pueden revocar desde la app.

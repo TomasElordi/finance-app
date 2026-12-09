@@ -21,7 +21,8 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
     private static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan RefreshLifetime = TimeSpan.FromDays(90);
     private static readonly int AccessTokenSeconds = (int)JwtService.McpAccessTokenLifetime.TotalSeconds;
-    private const int MaxRedirectUris = 5;
+    // Gemini registers six: its relay's production, test and sandbox hosts, each with two path shapes.
+    private const int MaxRedirectUris = 10;
     private const int MaxRedirectUriLength = 2048;
     private const int MaxClientNameLength = 200;
     // Housekeeping for dynamic registration: a client that never got a code is dropped after
@@ -32,8 +33,13 @@ public class OAuthService(AppDbContext db, IJwtService jwtService, IConfiguratio
     // Only these hosts (plus loopback, for local tools like MCP Inspector) may receive
     // authorization codes. Anyone can register a client, so without this an attacker
     // could register their own redirect and phish a user into authorizing it.
+    // Hosts match exactly: the Gemini entries are Google's OAuth relay, not *.googleusercontent.com.
+    private const string DefaultAllowedRedirectHosts =
+        "claude.ai,claude.com,chatgpt.com," +
+        "oauth-redirect.googleusercontent.com,oauth-redirect-test.googleusercontent.com,oauth-redirect-sandbox.googleusercontent.com";
+
     private HashSet<string> AllowedRedirectHosts =>
-        (configuration["OAuth:AllowedRedirectHosts"] ?? "claude.ai,claude.com,chatgpt.com")
+        (configuration["OAuth:AllowedRedirectHosts"] ?? DefaultAllowedRedirectHosts)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
