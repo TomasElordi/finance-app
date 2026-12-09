@@ -94,6 +94,8 @@ public class CashflowCardStatementDto
     public required bool Paid { get; set; }
     // Paid because of a debit to the liability account: unmarking it changes nothing.
     public required bool PaidByLiability { get; set; }
+    // The entry the payment was registered with, from the card section.
+    public Guid? EntryId { get; set; }
 }
 
 public class CashflowSettingsRequestDto

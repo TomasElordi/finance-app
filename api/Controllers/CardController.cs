@@ -38,6 +38,18 @@ public class CardController(ICardService cardService, ICreditCardService creditC
     public async Task<IActionResult> SetStatementPaid([FromRoute] Guid id, [FromRoute] int year, [FromRoute] int month, [FromBody] CardStatementPaidRequestDto request) =>
         Ok(ApiResponse<CardStatementPaidResponseDto>.Ok(await creditCards.SetStatementPaidAsync(UserId, id, year, month, request.Paid)));
 
+    // Each card's statement for the month, with what paying it would book.
+    [HttpGet("statements/{year:int}/{month:int}/payments")]
+    [ProducesResponseType(typeof(ApiResponse<List<CardStatementPaymentDto>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetStatementPayments([FromRoute] int year, [FromRoute] int month) =>
+        Ok(ApiResponse<List<CardStatementPaymentDto>>.Ok(await creditCards.GetStatementPaymentsAsync(UserId, year, month)));
+
+    // Books the payment of a month's statement as an entry.
+    [HttpPost("cards/{id}/statements/{year:int}/{month:int}/payment")]
+    [ProducesResponseType(typeof(ApiResponse<CardStatementPaymentDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RegisterPayment([FromRoute] Guid id, [FromRoute] int year, [FromRoute] int month, [FromBody] RegisterCardPaymentRequestDto request) =>
+        Ok(ApiResponse<CardStatementPaymentDto>.Ok(await creditCards.RegisterPaymentAsync(UserId, id, year, month, request)));
+
     [HttpGet("statement")]
     [ProducesResponseType(typeof(ApiResponse<CardStatementDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetStatement([FromQuery] int year, [FromQuery] int month, [FromQuery] Guid? cardId) =>

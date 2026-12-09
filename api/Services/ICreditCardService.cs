@@ -9,4 +9,6 @@ public interface ICreditCardService
     Task<CreditCardResponseDto> UpdateCardAsync(Guid userId, Guid cardId, CreditCardRequestDto request);
     Task<bool> DeleteCardAsync(Guid userId, Guid cardId);
     Task<CardStatementPaidResponseDto> SetStatementPaidAsync(Guid userId, Guid cardId, int year, int month, bool paid);
+    Task<List<CardStatementPaymentDto>> GetStatementPaymentsAsync(Guid userId, int year, int month);
+    Task<CardStatementPaymentDto> RegisterPaymentAsync(Guid userId, Guid cardId, int year, int month, RegisterCardPaymentRequestDto request);
 }

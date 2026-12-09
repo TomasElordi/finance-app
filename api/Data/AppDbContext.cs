@@ -93,6 +93,9 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.UserId);
             // Deleting a card forgets which of its statements were paid.
             e.HasOne(x => x.Card).WithMany().HasForeignKey(x => x.CardId).OnDelete(DeleteBehavior.Cascade);
+            // Deleting the payment's entry makes the statement pending again.
+            e.HasIndex(x => x.EntryId);
+            e.HasOne(x => x.Entry).WithMany().HasForeignKey(x => x.EntryId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<CashflowEvent>(e =>

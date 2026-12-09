@@ -8,6 +8,8 @@ import PersonTotals from "./person-totals";
 import UpcomingInstallments from "./upcoming-installments";
 import CreditCardsSheet from "./credit-cards-sheet";
 import { CreditCard as CreditCardModel } from "../types/credit-card";
+import { CardStatementPayment } from "../types/card-payment";
+import CardPayments from "./card-payments";
 
 interface CardExpensesViewProps {
   statement: CardStatement;
@@ -15,6 +17,7 @@ interface CardExpensesViewProps {
   accounts: Account[];
   people: Person[];
   cards: CreditCardModel[];
+  payments: CardStatementPayment[];
   year: number;
   month: number;
 }
@@ -25,6 +28,7 @@ export default function CardExpensesView({
   accounts,
   people,
   cards,
+  payments,
   year,
   month,
 }: CardExpensesViewProps) {
@@ -61,6 +65,7 @@ export default function CardExpensesView({
             month={month}
             cards={cards}
           />
+          <CardPayments payments={payments} accounts={accounts} />
           <section className="flex flex-col gap-3">
             <h2 className="text-sm font-semibold text-muted-foreground">Por persona</h2>
             <PersonTotals people={statement.people} total={statement.total} />

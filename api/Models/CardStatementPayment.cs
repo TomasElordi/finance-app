@@ -2,7 +2,8 @@ namespace api.Models;
 using System.ComponentModel.DataAnnotations;
 
 // The user marked a card's statement for a month as paid, so the cash flow stops projecting it.
-// Needed when the payment isn't booked against the card's liability account.
+// Needed when the payment isn't booked against the card's liability account. When the payment
+// was registered from the card section it points to the entry it created.
 public class CardStatementPayment
 {
     [Key]
@@ -14,4 +15,6 @@ public class CardStatementPayment
     public required int Year { get; set; }
     public required int Month { get; set; }
     public required DateTime CreatedAt { get; set; }
+    public Guid? EntryId { get; set; }
+    public Entry? Entry { get; set; }
 }
