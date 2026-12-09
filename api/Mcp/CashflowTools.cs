@@ -25,7 +25,7 @@ public class CashflowTools(
     [McpServerTool(Name = "get_cashflow", ReadOnly = true)]
     [Description("""
         Cash flow (flujo de caja) of a month: the end-of-day balance of the cash accounts (the rubros marked as Disponibilidades), real up to today and projected after. For the current month the projection runs 35 days past today, into next month. It returns the current balance, the lowest projected balance (floor) and its date, the balance at month end, a status (Ok, Warning below the user's cushion, Danger below 0), every day with its movements, and warnings about missing setup.
-        Projected movements: credit card statements on their due day, what's left of each budget (on the account's expected day, or spread over the rest of the month), and pending cash flow events. Months after the current one can't be requested.
+        Projected movements: credit card statements on their due day, what's left of each budget (on the account's expected day, or spread over the rest of the month), and pending cash flow events. Card items and outflow events with a budgeted expense account count against that budget instead of on top of it (once a statement is paid, its items already count as spent). Months after the current one can't be requested.
         """)]
     public Task<object> GetCashflow(
         [Description("Year, e.g. 2026. Defaults to the current year.")] int? year = null,

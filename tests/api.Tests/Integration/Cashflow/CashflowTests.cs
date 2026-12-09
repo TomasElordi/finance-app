@@ -121,6 +121,52 @@ public class CashflowTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Get_CardItemsOfABudgetedAccount_AreNotCountedTwice()
+    {
+        var user = await api.CreateUserAsync();
+        var chart = await user.CreateCashChartAsync();
+        await user.CreateEntryAsync(Day(2026, 11, 20), Dr(chart.MercadoPago.Id, 10_000), Cr(chart.Capital.Id, 10_000));
+        Assert.Equal(HttpStatusCode.OK, (await BudgetTests.UpsertAsync(user,
+            BudgetTests.Item(chart.Power.Id, 2026, 12, 400))).StatusCode);
+        await user.SetExpectedDayAsync(chart.Power.Id, 15);
+        await user.CreateCardAsync(Card(chart.MercadoPago.Id, dueDay: 20));
+        await user.CreateItem(CardApi.Item(amount: 400m, year: 2026, month: 12, accountId: chart.Power.Id));
+        // Someone else's share and an item without an account don't touch the budget.
+        var person = await user.CreatePerson("Francisca");
+        await user.CreateItem(CardApi.Item(amount: 50m, year: 2026, month: 12, accountId: chart.Power.Id, personId: person.Id));
+        await user.CreateItem(CardApi.Item(amount: 30m, year: 2026, month: 12));
+        await using var app = api.At(Dec9);
+
+        var flow = await app.ClientFor(user).GetCashflowAsync(2026, 12);
+
+        var movements = flow.Days.SelectMany(d => d.Movements).ToList();
+        Assert.DoesNotContain(movements, m => m.Kind == CashflowMovementKind.FixedBudget);
+        Assert.Equal(-480m, Assert.Single(movements, m => m.Kind == CashflowMovementKind.Card).Amount);
+        Assert.Equal(9_520m, flow.MonthEndBalance);
+    }
+
+    [Fact]
+    public async Task Get_CardItemsOfAnotherUser_DontTouchTheBudget()
+    {
+        var other = await api.CreateUserAsync();
+        var otherChart = await other.CreateCashChartAsync();
+        await other.CreateCardAsync(Card(otherChart.MercadoPago.Id, dueDay: 20));
+        var user = await api.CreateUserAsync();
+        var chart = await user.CreateCashChartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await BudgetTests.UpsertAsync(user,
+            BudgetTests.Item(chart.Power.Id, 2026, 12, 400))).StatusCode);
+        await user.SetExpectedDayAsync(chart.Power.Id, 15);
+        // The other user's item points at this user's account id: it must not count.
+        var response = await other.Client.PostJson("/api/card/items", CardApi.Item(amount: 400m, year: 2026, month: 12, accountId: chart.Power.Id));
+        await using var app = api.At(Dec9);
+
+        var flow = await app.ClientFor(user).GetCashflowAsync(2026, 12);
+
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(-400m, Assert.Single(flow.Days.SelectMany(d => d.Movements), m => m.Kind == CashflowMovementKind.FixedBudget).Amount);
+    }
+
+    [Fact]
     public async Task Get_RepeatingEvent_IsAssumedNextMonth()
     {
         var user = await api.CreateUserAsync();

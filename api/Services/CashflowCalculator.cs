@@ -10,7 +10,9 @@ internal sealed record CashMovement(DateOnly Date, string Title, decimal Amount)
 internal sealed record BudgetPlan(Guid AccountId, string AccountName, decimal Budgeted, decimal Spent, int? ExpectedDay);
 
 // A card's statement for a month: due on DueDay, unless it was already paid.
-internal sealed record CardPlan(string CardName, int DueDay, decimal Amount, bool PaidManually, Guid CardId = default, bool PaidByLiability = false)
+// ByAccount: the user's own items of the statement per expense account (credits subtract).
+internal sealed record CardPlan(string CardName, int DueDay, decimal Amount, bool PaidManually, Guid CardId = default, bool PaidByLiability = false,
+    IReadOnlyDictionary<Guid, decimal>? ByAccount = null)
 {
     public bool Paid => PaidManually || PaidByLiability;
 }
@@ -127,10 +129,18 @@ internal static class CashflowCalculator
 
         // Card statements still to pay. One due today or earlier and not marked as paid is
         // assumed paid: the projection only covers what hasn't happened yet.
+        // Its items go out of cash with the statement, so like events they count against their
+        // account's budget instead of on top of it. A paid statement's items don't: by then the
+        // payment is booked and already counts as spent.
+        var committedByCards = new Dictionary<Guid, decimal>();
         foreach (var card in month.Cards)
         {
             var due = Day(card.DueDay);
-            if (card.Paid || due <= today || card.Amount <= 0m)
+            if (card.Paid || due <= today)
+                continue;
+            foreach (var (accountId, amount) in card.ByAccount ?? new Dictionary<Guid, decimal>())
+                committedByCards[accountId] = committedByCards.GetValueOrDefault(accountId) + amount;
+            if (card.Amount <= 0m)
                 continue;
             yield return (due, new CashflowMovementDto
             {
@@ -143,7 +153,8 @@ internal static class CashflowCalculator
         decimal variableRemaining = 0m;
         foreach (var budget in month.Budgets)
         {
-            var committed = budget.Spent + committedByEvents.GetValueOrDefault(budget.AccountId);
+            var committed = budget.Spent + committedByEvents.GetValueOrDefault(budget.AccountId) +
+                            committedByCards.GetValueOrDefault(budget.AccountId);
             var remaining = Math.Max(0m, budget.Budgeted - committed);
             if (budget.ExpectedDay is not { } expectedDay)
             {
