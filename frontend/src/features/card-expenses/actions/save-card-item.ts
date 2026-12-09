@@ -25,6 +25,7 @@ export async function saveCardItemAction(
     }
 
     revalidateTag("card-items", {});
+    revalidateTag("cashflow", {});
     refresh();
     return { status: "success" };
   } catch {

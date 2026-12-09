@@ -11,6 +11,7 @@ import {
   mergeRubroAction,
   renameRubroAction,
   setRubroArchivedAction,
+  setRubroCashAction,
   updateAccountAction,
 } from "./rubro-actions";
 
@@ -112,5 +113,12 @@ describe("rubro actions", () => {
   it("returns a connection error when the request throws", async () => {
     fetchMock.mockRejectedValue(new Error("boom"));
     expect(await renameRubroAction(idle, form({ id: ID, name: "x" }))).toEqual({ status: "error", message: "Error de conexión", errors: {} });
+  });
+
+  it("marks a rubro as cash and refreshes the cash flow", async () => {
+    await setRubroCashAction(ID, true);
+    expect(fetchMock).toHaveBeenCalledWith(`/account-group/${ID}/cash`, { method: "PUT", auth: true, body: JSON.stringify({ isCash: true }) });
+    expect(revalidateTag).toHaveBeenCalledWith("cashflow", {});
+    expect((await setRubroCashAction("x", true)).status).toBe("error");
   });
 });

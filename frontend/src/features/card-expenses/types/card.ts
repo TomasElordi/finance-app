@@ -15,6 +15,8 @@ export interface CardItem {
   accountName: string | null;
   personId: string | null;
   personName: string;
+  cardId: string | null;
+  cardName: string | null;
   installmentNumber: number;
   installments: number;
   isRecurring: boolean;
@@ -63,6 +65,8 @@ export interface CardItemInput {
   isRecurring: boolean;
   // Editing a recurring item: keep earlier months and apply changes from year/month on.
   fromThisMonth: boolean;
+  // Null keeps the item's card; a new one goes to the user's only card, if there's one.
+  cardId?: string | null;
 }
 
 // A recurring item that was already charged in months before the one being viewed.

@@ -62,6 +62,7 @@ export async function createAccountAction(
     }
 
     revalidateTag("accounts", {});
+    revalidateTag("cashflow", {});
     refresh();
     return { status: "success" };
   } catch {

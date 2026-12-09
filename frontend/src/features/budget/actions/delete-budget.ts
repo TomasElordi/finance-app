@@ -8,5 +8,6 @@ export async function deleteBudgetAction(id: string): Promise<void> {
   await serverFetch(apiPath`/budget/${id}`, { method: "DELETE", auth: true });
   revalidateTag("budgets", {});
   revalidateTag("budget-summary", {});
+  revalidateTag("cashflow", {});
   refresh();
 }

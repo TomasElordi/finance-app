@@ -27,6 +27,7 @@ export async function deleteAccountAction(
     }
 
     revalidateTag("accounts", {});
+    revalidateTag("cashflow", {});
     refresh();
     return { status: "success" };
   } catch (error) {

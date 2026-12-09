@@ -24,6 +24,7 @@ export async function deleteCardItemAction(
       return { status: "error", message: response.message, errors: {} };
     }
     revalidateTag("card-items", {});
+    revalidateTag("cashflow", {});
     refresh();
     return { status: "success" };
   } catch {

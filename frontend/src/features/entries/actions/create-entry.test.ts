@@ -52,6 +52,7 @@ describe("createEntryAction", () => {
     expect(vi.mocked(revalidateTag).mock.calls.map(([t]) => t).sort()).toEqual([
       "accounts",
       "budget-summary",
+      "cashflow",
       "entries",
       "reports",
     ]);

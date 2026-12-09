@@ -2,6 +2,7 @@ import { Repeat } from "lucide-react";
 import { formatCurrency } from "@/src/features/accounts/utils/format";
 import { Account } from "@/src/features/accounts/types/account";
 import { CARD_ITEM_TYPE_LABELS, CardItem, Person } from "../types/card";
+import { CreditCard } from "../types/credit-card";
 import CardItemSheet from "./card-item-sheet";
 import DeleteCardItemButton from "./delete-card-item-button";
 
@@ -11,13 +12,14 @@ interface CardItemsTableProps {
   people: Person[];
   year: number;
   month: number;
+  cards: CreditCard[];
 }
 
 export function signedAmount(item: CardItem) {
   return item.type === "Credit" ? -item.amount : item.amount;
 }
 
-export default function CardItemsTable({ items, accounts, people, year, month }: CardItemsTableProps) {
+export default function CardItemsTable({ items, accounts, people, year, month, cards }: CardItemsTableProps) {
   return (
     <div className="overflow-x-auto rounded-lg border">
       <table className="w-full text-sm">
@@ -75,6 +77,7 @@ export default function CardItemsTable({ items, accounts, people, year, month }:
                     year={year}
                     month={month}
                     item={item}
+                    cards={cards}
                   />
                   <DeleteCardItemButton item={item} year={year} month={month} />
                 </div>
