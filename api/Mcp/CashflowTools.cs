@@ -193,6 +193,29 @@ public class CashflowTools(
         [Description("True if paid, false to unmark it")] bool paid = true)
         => Run(async () => (object)await cards.SetStatementPaidAsync(CurrentUserId, cardId, year, month, paid));
 
+    [McpServerTool(Name = "get_card_statement_payments", ReadOnly = true)]
+    [Description("Each credit card's statement for a month and what registering its payment would book: the total, the due date, whether it's paid (and with which entry), the user's items per expense account and the amount of items without an account or of other people.")]
+    public Task<object> GetCardStatementPayments(
+        [Description("Year of the statement, e.g. 2026")] int year,
+        [Description("Month of the statement, 1-12 (the month it's due)")] int month)
+        => Run(async () => (object)await cards.GetStatementPaymentsAsync(CurrentUserId, year, month));
+
+    [McpServerTool(Name = "register_card_statement_payment")]
+    [Description("Registers the payment of a credit card's statement for a month as a journal entry: the payment account (credit) pays the total, the user's items are debited to their expense accounts and items without an account or of other people to unassignedAccountId (defaults to the card's liability account). The statement then counts as paid; deleting the entry makes it pending again. Check get_card_statement_payments and confirm with the user before registering.")]
+    public Task<object> RegisterCardStatementPayment(
+        [Description("Card id from list_credit_cards")] Guid cardId,
+        [Description("Year of the statement, e.g. 2026")] int year,
+        [Description("Month of the statement, 1-12 (the month it's due)")] int month,
+        [Description("Date of the payment, yyyy-MM-dd. Defaults to the due date.")] DateOnly? date = null,
+        [Description("Cash account it's paid from. Defaults to the card's payment account.")] Guid? paymentAccountId = null,
+        [Description("Account for items without an account or of other people. Defaults to the card's liability account.")] Guid? unassignedAccountId = null)
+        => Run(async () => (object)await cards.RegisterPaymentAsync(CurrentUserId, cardId, year, month, new RegisterCardPaymentRequestDto
+        {
+            Date = date,
+            PaymentAccountId = paymentAccountId,
+            UnassignedAccountId = unassignedAccountId
+        }));
+
     [McpServerTool(Name = "delete_credit_card", Destructive = true)]
     [Description("Deletes a credit card. Its card items stay, without a card, and stop being projected in the cash flow. Confirm with the user before deleting.")]
     public Task<object> DeleteCreditCard([Description("Card id from list_credit_cards")] Guid cardId)

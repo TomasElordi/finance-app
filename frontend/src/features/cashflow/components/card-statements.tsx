@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { Check } from "lucide-react";
 import { formatCurrency } from "@/src/features/accounts/utils/format";
 import { Button } from "@/src/shared/components/ui/button";
@@ -9,6 +10,7 @@ import { CashflowCardStatement } from "../types/cashflow";
 import { formatDay } from "../utils/cashflow";
 
 // Each card statement in the projection, with a button to mark it as paid once the card is paid.
+// Registering the payment as an entry is done from the card section.
 export default function CardStatements({ statements, today }: { statements: CashflowCardStatement[]; today: string }) {
   return (
     <div className="flex flex-col divide-y rounded-lg border">
@@ -38,7 +40,9 @@ function StatementRow({ statement: s, today }: { statement: CashflowCardStatemen
           {s.cardName} · vence el {formatDay(s.dueDate)}
         </span>
         <span className="text-xs text-muted-foreground">
-          {s.paid
+          {s.entryId
+            ? "Pago registrado"
+            : s.paid
             ? s.paidByLiability
               ? "Pagado (hay un pago registrado en la cuenta de la tarjeta)"
               : "Pagado"
@@ -52,7 +56,15 @@ function StatementRow({ statement: s, today }: { statement: CashflowCardStatemen
         <span className={`text-sm tabular-nums ${s.paid ? "text-muted-foreground line-through" : ""}`}>
           {formatCurrency(-s.amount)}
         </span>
-        {!s.paidByLiability && (
+        {!s.paid && (
+          <Link
+            href={`/card-expenses?year=${s.year}&month=${s.month}`}
+            className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+          >
+            Registrar pago
+          </Link>
+        )}
+        {!s.paidByLiability && !s.entryId && (
           <Button variant={s.paid ? "ghost" : "outline"} size="sm" disabled={isPending} onClick={toggle}>
             {s.paid ? (
               "Desmarcar"

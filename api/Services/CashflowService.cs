@@ -161,18 +161,18 @@ public class CashflowService(AppDbContext db, TimeProvider clock) : ICashflowSer
         var cardIds = cards.Select(c => c.Id).ToList();
         var markedPaid = await db.CardStatementPayments
             .Where(p => p.UserId == userId && cardIds.Contains(p.CardId) && p.Year == year && p.Month == month)
-            .Select(p => p.CardId)
-            .ToListAsync();
+            .ToDictionaryAsync(p => p.CardId, p => p.EntryId);
 
         var cardPlans = cards
             .Select(c => new CardPlan(
                 c.Name,
                 c.DueDay,
                 statement.Where(s => s.CardId == c.Id).Sum(s => s.Total),
-                PaidManually: markedPaid.Contains(c.Id),
+                PaidManually: markedPaid.ContainsKey(c.Id),
                 CardId: c.Id,
                 PaidByLiability: c.LiabilityAccountId is { } l && paidLiabilities.Contains(l),
-                ByAccount: byAccount.GetValueOrDefault(c.Id)))
+                ByAccount: byAccount.GetValueOrDefault(c.Id),
+                EntryId: markedPaid.GetValueOrDefault(c.Id)))
             .ToList();
 
         var startDay = new DateOnly(year, month, 1);
@@ -217,7 +217,8 @@ public class CashflowService(AppDbContext db, TimeProvider clock) : ICashflowSer
                 DueDate = new DateOnly(m.Year, m.Month, Math.Min(c.DueDay, DateTime.DaysInMonth(m.Year, m.Month))),
                 Amount = c.Amount,
                 Paid = c.Paid,
-                PaidByLiability = c.PaidByLiability
+                PaidByLiability = c.PaidByLiability,
+                EntryId = c.EntryId
             }))
             .Where(s => s.DueDate >= from && s.DueDate <= to && (s.Amount > 0m || s.Paid))
             .OrderBy(s => s.DueDate).ThenBy(s => s.CardName)

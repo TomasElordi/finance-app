@@ -6,6 +6,7 @@ import { formatCurrency } from "@/src/features/accounts/utils/format";
 import { Budget } from "../types/budget";
 import { upsertBudgetsAction } from "../actions/upsert-budgets";
 import { deleteBudgetAction } from "../actions/delete-budget";
+import { setExpectedDayAction } from "@/src/features/cashflow/actions/settings-actions";
 import {
   Sheet,
   SheetContent,
@@ -58,7 +59,14 @@ export default function BudgetSheet({
     );
   }
 
+  // The day of the month each account is usually paid, for the cash flow. It belongs to the
+  // account, not to the month.
+  function daysFromAccounts() {
+    return Object.fromEntries(expenseAccounts.map((a) => [a.id, a.expectedDay?.toString() ?? ""]));
+  }
+
   const [open, setOpen] = useState(false);
+  const [days, setDays] = useState<Record<string, string>>(daysFromAccounts);
   const [amounts, setAmounts] = useState<Record<string, string>>(amountsFromBudgets);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +76,7 @@ export default function BudgetSheet({
   function handleOpenChange(next: boolean) {
     if (next) {
       setAmounts(amountsFromBudgets());
+      setDays(daysFromAccounts());
       setError(null);
     }
     setOpen(next);
@@ -100,13 +109,24 @@ export default function BudgetSheet({
       (b) => expenseAccounts.some((a) => a.id === b.accountId) && amounts[b.accountId] === "",
     );
 
-    if (items.length === 0 && cleared.length === 0) return;
+    const changedDays = expenseAccounts.filter(
+      (a) => (a.expectedDay?.toString() ?? "") !== (days[a.id] ?? "").trim(),
+    );
+
+    if (items.length === 0 && cleared.length === 0 && changedDays.length === 0) return;
 
     startTransition(async () => {
       if (items.length > 0) {
         const result = await upsertBudgetsAction(items);
         if (result.status === "error") {
           setError(result.message);
+          return;
+        }
+      }
+      for (const account of changedDays) {
+        const result = await setExpectedDayAction(account.id, days[account.id] ?? "");
+        if (result.status === "error") {
+          setError(`${account.name}: ${result.message}`);
           return;
         }
       }
@@ -140,6 +160,12 @@ export default function BudgetSheet({
           <SheetTitle>Presupuesto mensual</SheetTitle>
         </SheetHeader>
         <div className="flex flex-col gap-3 p-4">
+          {sections.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              El día es cuándo se suele pagar cada cuenta: el flujo de caja proyecta ahí lo que queda del
+              presupuesto. Vale para todos los meses; vacío, lo reparte en el resto del mes.
+            </p>
+          )}
           {sections.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No tenés cuentas de gastos. Creá una desde la sección Cuentas.
@@ -154,11 +180,31 @@ export default function BudgetSheet({
                       {formatCurrency(rubroTotal(rubroAccounts))}
                     </span>
                   </div>
+                  <div className="flex items-center gap-4 pl-3 text-xs text-muted-foreground">
+                    <span className="flex-1" />
+                    <span className="w-16 text-center" title="Día del mes en que se suele pagar, para el flujo de caja">
+                      Día
+                    </span>
+                    <span className="w-32 text-right">Monto</span>
+                  </div>
                   {rubroAccounts.map((account) => (
                     <div key={account.id} className="flex items-center gap-4 pl-3">
                       <label htmlFor={`budget-${account.id}`} className="flex-1 text-sm">
                         {account.name}
                       </label>
+                      <Input
+                        aria-label={`Día de pago de ${account.name}`}
+                        type="number"
+                        min="1"
+                        max="31"
+                        step="1"
+                        placeholder="—"
+                        className="w-16 text-center tabular-nums"
+                        value={days[account.id] ?? ""}
+                        onChange={(e) =>
+                          setDays((prev) => ({ ...prev, [account.id]: e.target.value }))
+                        }
+                      />
                       <Input
                         id={`budget-${account.id}`}
                         type="number"

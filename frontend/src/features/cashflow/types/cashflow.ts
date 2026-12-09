@@ -55,6 +55,8 @@ export interface CashflowCardStatement {
   paid: boolean;
   // Paid through a payment booked against the card's liability account: can't be unmarked.
   paidByLiability: boolean;
+  // The entry the payment was registered with, from the card section: can't be unmarked.
+  entryId: string | null;
 }
 
 export type CashflowEventType = "Inflow" | "Outflow";

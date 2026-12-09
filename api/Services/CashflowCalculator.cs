@@ -12,7 +12,7 @@ internal sealed record BudgetPlan(Guid AccountId, string AccountName, decimal Bu
 // A card's statement for a month: due on DueDay, unless it was already paid.
 // ByAccount: the user's own items of the statement per expense account (credits subtract).
 internal sealed record CardPlan(string CardName, int DueDay, decimal Amount, bool PaidManually, Guid CardId = default, bool PaidByLiability = false,
-    IReadOnlyDictionary<Guid, decimal>? ByAccount = null)
+    IReadOnlyDictionary<Guid, decimal>? ByAccount = null, Guid? EntryId = null)
 {
     public bool Paid => PaidManually || PaidByLiability;
 }

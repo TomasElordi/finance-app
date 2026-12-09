@@ -244,6 +244,10 @@ namespace api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid?>("EntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entry_id");
+
                     b.Property<int>("Month")
                         .HasColumnType("integer")
                         .HasColumnName("month");
@@ -258,6 +262,9 @@ namespace api.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_card_statement_payments");
+
+                    b.HasIndex("EntryId")
+                        .HasDatabaseName("ix_card_statement_payments_entry_id");
 
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_card_statement_payments_user_id");
@@ -1507,6 +1514,12 @@ namespace api.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_card_statement_payments_credit_cards_card_id");
 
+                    b.HasOne("api.Models.Entry", "Entry")
+                        .WithMany()
+                        .HasForeignKey("EntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_card_statement_payments_entries_entry_id");
+
                     b.HasOne("api.Models.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -1515,6 +1528,8 @@ namespace api.Migrations
                         .HasConstraintName("fk_card_statement_payments_users_user_id");
 
                     b.Navigation("Card");
+
+                    b.Navigation("Entry");
 
                     b.Navigation("User");
                 });
