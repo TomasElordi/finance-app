@@ -20,6 +20,9 @@ public class CardItem
     public Account? Account { get; set; }
     public Guid? PersonId { get; set; }
     public Person? Person { get; set; }
+    // The credit card it's charged to. Null for items from before cards existed.
+    public Guid? CardId { get; set; }
+    public CreditCard? Card { get; set; }
     public required int StartYear { get; set; }
     public required int StartMonth { get; set; }
     public required int Installments { get; set; }

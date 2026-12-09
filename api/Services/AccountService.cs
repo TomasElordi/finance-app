@@ -25,7 +25,8 @@ public class AccountService(AppDbContext db, TimeProvider clock) : IAccountServi
                 Balance = a.Balance,
                 GroupId = a.GroupId,
                 GroupName = a.Group.Name,
-                Archived = a.Archived
+                Archived = a.Archived,
+                ExpectedDay = a.ExpectedDay
             })
             .ToListAsync();
 
@@ -165,6 +166,10 @@ public class AccountService(AppDbContext db, TimeProvider clock) : IAccountServi
             throw new ConflictException("Cannot delete an account that has associated journal entries.");
         if (await db.Budgets.AnyAsync(b => b.AccountId == accountId))
             throw new ConflictException("Cannot delete an account that has budgets. Remove its budget from those months first, or archive it.");
+        if (await db.CreditCards.AnyAsync(c => c.PaymentAccountId == accountId || c.LiabilityAccountId == accountId))
+            throw new ConflictException("Cannot delete an account used by a credit card. Change the card's accounts first.");
+        if (await db.CashflowEvents.AnyAsync(e => e.AccountId == accountId || e.CounterpartAccountId == accountId))
+            throw new ConflictException("Cannot delete an account used by a cash flow event. Change or delete those events first.");
 
         // Its rubro stays, even if empty: it's deleted or merged explicitly.
         db.Accounts.Remove(account);
@@ -222,7 +227,43 @@ public class AccountService(AppDbContext db, TimeProvider clock) : IAccountServi
         return ToDto(account, account.Group);
     }
 
+    // The day of the month an expense account's budget is usually paid, for the cash flow.
+    // Null spreads its budget over the month.
+    public async Task<AccountResponseDto> SetExpectedDayAsync(Guid userId, Guid accountId, int? expectedDay)
+    {
+        if (expectedDay is < 1 or > 31)
+            throw new ValidationException("The expected day must be between 1 and 31.");
+
+        var account = await db.Accounts
+            .Include(a => a.Group)
+            .FirstOrDefaultAsync(a => a.Id == accountId && a.UserId == userId)
+            ?? throw new NotFoundException("Account not found.");
+        if (account.Nature != NatureType.Expense)
+            throw new ValidationException("Only expense accounts have an expected payment day.");
+
+        account.ExpectedDay = expectedDay;
+        await db.SaveChangesAsync();
+        return ToDto(account, account.Group);
+    }
+
     // ---- Rubros ----
+
+    // Marks an Asset rubro as cash ("Disponibilidades"): its accounts are the ones the cash
+    // flow follows.
+    public async Task<AccountGroupResponseDto> SetGroupIsCashAsync(Guid userId, Guid groupId, bool isCash)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AccountLock.AcquireAsync(db, userId);
+
+        var group = await GetOwnGroupAsync(userId, groupId);
+        if (isCash && group.Nature != NatureType.Asset)
+            throw new ValidationException("Only Asset rubros can be cash (Disponibilidades).");
+
+        group.IsCash = isCash;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return await GetGroupDtoAsync(group.Id);
+    }
 
     public async Task<List<AccountGroupResponseDto>> GetGroupsAsync(Guid userId) =>
         await db.AccountGroups
@@ -235,7 +276,8 @@ public class AccountService(AppDbContext db, TimeProvider clock) : IAccountServi
                 Nature = g.Nature,
                 Balance = g.Accounts.Sum(a => a.Balance),
                 AccountCount = g.Accounts.Count,
-                Archived = g.Archived
+                Archived = g.Archived,
+                IsCash = g.IsCash
             })
             .ToListAsync();
 
@@ -360,7 +402,8 @@ public class AccountService(AppDbContext db, TimeProvider clock) : IAccountServi
                 Nature = g.Nature,
                 Balance = g.Accounts.Sum(a => a.Balance),
                 AccountCount = g.Accounts.Count,
-                Archived = g.Archived
+                Archived = g.Archived,
+                IsCash = g.IsCash
             })
             .SingleAsync();
 
@@ -372,6 +415,7 @@ public class AccountService(AppDbContext db, TimeProvider clock) : IAccountServi
         Balance = account.Balance,
         GroupId = group.Id,
         GroupName = group.Name,
-        Archived = account.Archived
+        Archived = account.Archived,
+        ExpectedDay = account.ExpectedDay
     };
 }

@@ -17,6 +17,9 @@ public class Account
     // Out of the selectors and frozen: it takes no entries or card purchases until it's
     // unarchived. Only an account with a zero balance and no running card purchase can be archived.
     public bool Archived { get; set; }
+    // Expense accounts only: the day of the month its budget is usually paid (rent on the 1st,
+    // utilities on the 10th). Null spreads the budget over the month in the cash flow.
+    public int? ExpectedDay { get; set; }
     [ConcurrencyCheck]
     public decimal Balance { get; set; } = 0m;
 };

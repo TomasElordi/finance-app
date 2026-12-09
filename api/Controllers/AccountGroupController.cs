@@ -25,6 +25,12 @@ public class AccountGroupController(IAccountService accountService) : ApiControl
     public async Task<IActionResult> Put([FromRoute] Guid id, [FromBody] PutAccountGroupRequestDto dto) =>
         Ok(ApiResponse<AccountGroupResponseDto>.Ok(await accountService.RenameGroupAsync(UserId, id, dto)));
 
+    // Marks an Asset rubro as cash (Disponibilidades) for the cash flow, or unmarks it.
+    [HttpPut("{id}/cash")]
+    [ProducesResponseType(typeof(ApiResponse<AccountGroupResponseDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PutCash([FromRoute] Guid id, [FromBody] PutAccountGroupCashRequestDto dto) =>
+        Ok(ApiResponse<AccountGroupResponseDto>.Ok(await accountService.SetGroupIsCashAsync(UserId, id, dto.IsCash)));
+
     // Moves the rubro's accounts into the target rubro and deletes it.
     [HttpPost("{id}/merge")]
     [ProducesResponseType(typeof(ApiResponse<AccountGroupResponseDto>), StatusCodes.Status200OK)]

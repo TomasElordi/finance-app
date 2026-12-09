@@ -12,6 +12,8 @@ public class CardItemResponseDto
     public string? AccountName { get; set; }
     public Guid? PersonId { get; set; }
     public required string PersonName { get; set; }
+    public Guid? CardId { get; set; }
+    public string? CardName { get; set; }
     // Installment number in the requested month (1-based).
     public required int InstallmentNumber { get; set; }
     public required int Installments { get; set; }

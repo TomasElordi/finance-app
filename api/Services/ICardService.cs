@@ -4,7 +4,7 @@ namespace api.Services;
 
 public interface ICardService
 {
-    Task<CardStatementDto> GetStatementAsync(Guid userId, int year, int month);
+    Task<CardStatementDto> GetStatementAsync(Guid userId, int year, int month, Guid? cardId = null);
     Task<CardUpcomingDto> GetUpcomingAsync(Guid userId, int year, int month);
     Task<CardItemResponseDto> CreateItemAsync(Guid userId, CardItemRequestDto request);
     Task<CardItemResponseDto> UpdateItemAsync(Guid userId, Guid itemId, CardItemRequestDto request);

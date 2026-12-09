@@ -26,21 +26,28 @@ public class CardService(AppDbContext db) : ICardService
             ? i.EndYear == null || i.EndYear * 12 + i.EndMonth - 1 >= monthIndex
             : i.StartYear * 12 + i.StartMonth - 1 + i.Installments - 1 >= monthIndex);
 
-    private IQueryable<CardItem> ActiveIn(Guid userId, int monthIndex) =>
-        db.CardItems.Where(i =>
+    private IQueryable<CardItem> ActiveIn(Guid userId, int monthIndex) => ActiveIn(db.CardItems, userId, monthIndex);
+
+    // The items on the statement of `monthIndex`: started by then and not yet paid off or ended.
+    internal static IQueryable<CardItem> ActiveIn(IQueryable<CardItem> items, Guid userId, int monthIndex) =>
+        items.Where(i =>
             i.UserId == userId &&
             i.StartYear * 12 + i.StartMonth - 1 <= monthIndex &&
             (i.IsRecurring
                 ? i.EndYear == null || i.EndYear * 12 + i.EndMonth - 1 >= monthIndex
                 : i.StartYear * 12 + i.StartMonth - 1 + i.Installments > monthIndex));
 
-    public async Task<CardStatementDto> GetStatementAsync(Guid userId, int year, int month)
+    public async Task<CardStatementDto> GetStatementAsync(Guid userId, int year, int month, Guid? cardId = null)
     {
         Period.Validate(year, month);
         var index = MonthIndex(year, month);
 
-        var items = await ActiveIn(userId, index)
+        var query = ActiveIn(userId, index);
+        if (cardId is { } id)
+            query = query.Where(i => i.CardId == id);
+        var items = await query
             .Include(i => i.Account)
+            .Include(i => i.Card)
             .Include(i => i.Person)
             .OrderBy(i => i.Person == null ? "" : i.Person.Name)
             .ThenBy(i => i.Type)
@@ -139,6 +146,7 @@ public class CardService(AppDbContext db) : ICardService
     {
         await ValidateItemAsync(userId, request);
         var item = NewItem(userId, request);
+        item.CardId = await ResolveCardIdAsync(userId, request.CardId, null);
         db.CardItems.Add(item);
         await db.SaveChangesAsync();
 
@@ -159,6 +167,7 @@ public class CardService(AppDbContext db) : ICardService
         {
             EnsureStillCharged(item, index);
             var next = NewItem(userId, request);
+            next.CardId = await ResolveCardIdAsync(userId, request.CardId, item.CardId);
             if (next.IsRecurring)
             {
                 next.EndYear = item.EndYear;
@@ -180,6 +189,7 @@ public class CardService(AppDbContext db) : ICardService
         item.Type = request.Type;
         item.AccountId = request.AccountId;
         item.PersonId = request.PersonId;
+        item.CardId = await ResolveCardIdAsync(userId, request.CardId, item.CardId);
         item.StartYear = startYear;
         item.StartMonth = startMonth;
         item.Installments = request.Installments;
@@ -303,6 +313,22 @@ public class CardService(AppDbContext db) : ICardService
             throw new ValidationException("La persona no existe.");
     }
 
+    // The card an item goes to. Without one in the request it keeps its current card, or a new
+    // item goes to the user's only card when there's exactly one.
+    private async Task<Guid?> ResolveCardIdAsync(Guid userId, Guid? requested, Guid? current)
+    {
+        if (requested is { } cardId)
+        {
+            if (!await db.CreditCards.AnyAsync(c => c.Id == cardId && c.UserId == userId))
+                throw new ValidationException("La tarjeta no existe.");
+            return cardId;
+        }
+        if (current is not null)
+            return current;
+        var cards = await db.CreditCards.Where(c => c.UserId == userId).Select(c => c.Id).Take(2).ToListAsync();
+        return cards.Count == 1 ? cards[0] : null;
+    }
+
     // First month of the purchase, counting back from the installment shown on the statement.
     // A recurring item starts in the statement where it's loaded.
     private static (int Year, int Month) StartPeriod(CardItemRequestDto request)
@@ -347,6 +373,7 @@ public class CardService(AppDbContext db) : ICardService
         var item = await db.CardItems
             .Include(i => i.Account)
             .Include(i => i.Person)
+            .Include(i => i.Card)
             .FirstAsync(i => i.Id == itemId);
         return ToDto(item, monthIndex);
     }
@@ -361,6 +388,8 @@ public class CardService(AppDbContext db) : ICardService
         AccountName = item.Account?.Name,
         PersonId = item.PersonId,
         PersonName = item.Person?.Name ?? OwnerName,
+        CardId = item.CardId,
+        CardName = item.Card?.Name,
         InstallmentNumber = monthIndex - MonthIndex(item.StartYear, item.StartMonth) + 1,
         Installments = item.Installments,
         IsRecurring = item.IsRecurring,

@@ -15,5 +15,8 @@ public class AccountGroup
     // Hidden from lists and new budgets; still shown in the months where it had a budget.
     // Only an empty rubro can be archived, and an archived one takes no accounts or budgets.
     public bool Archived { get; set; }
+    // Asset rubros only: its accounts are "Disponibilidades" (cash and wallets), the money the
+    // cash flow follows day by day.
+    public bool IsCash { get; set; }
     public ICollection<Account> Accounts { get; set; } = [];
 }

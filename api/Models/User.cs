@@ -19,4 +19,7 @@ public class User
     // "Close all sessions" and password changes: web access tokens issued at or before this
     // moment are rejected, and the web refresh tokens are deleted.
     public DateTime? WebTokensRevokedAt { get; set; }
+
+    // Minimum cash the user wants to keep: the cash flow flags the days that go below it.
+    public decimal? CashCushion { get; set; }
 }
