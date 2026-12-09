@@ -6,4 +6,5 @@ export function revalidateEntryDependents() {
   revalidateTag("accounts", {});
   revalidateTag("reports", {});
   revalidateTag("budget-summary", {});
+  revalidateTag("cashflow", {});
 }

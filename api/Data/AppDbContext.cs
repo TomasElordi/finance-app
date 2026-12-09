@@ -17,6 +17,9 @@ public class AppDbContext : DbContext
     public DbSet<Budget> Budgets { get; set; }
     public DbSet<Person> People { get; set; }
     public DbSet<CardItem> CardItems { get; set; }
+    public DbSet<CreditCard> CreditCards { get; set; }
+    public DbSet<CashflowEvent> CashflowEvents { get; set; }
+    public DbSet<CardStatementPayment> CardStatementPayments { get; set; }
     public DbSet<SharedGroup> SharedGroups { get; set; }
     public DbSet<SharedGroupMember> SharedGroupMembers { get; set; }
     public DbSet<SharedCategory> SharedCategories { get; set; }
@@ -71,6 +74,36 @@ public class AppDbContext : DbContext
             e.HasOne(i => i.Account).WithMany().HasForeignKey(i => i.AccountId).OnDelete(DeleteBehavior.SetNull);
             // People can't be deleted while they have card items (checked in CardService).
             e.HasOne(i => i.Person).WithMany().HasForeignKey(i => i.PersonId).OnDelete(DeleteBehavior.Restrict);
+            // Deleting a card leaves its items without a card.
+            e.HasOne(i => i.Card).WithMany().HasForeignKey(i => i.CardId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<CreditCard>(e =>
+        {
+            e.Property(c => c.Name).HasMaxLength(100);
+            e.HasIndex(c => c.UserId);
+            // Accounts used by a card can't be deleted (checked in AccountService).
+            e.HasOne(c => c.PaymentAccount).WithMany().HasForeignKey(c => c.PaymentAccountId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(c => c.LiabilityAccount).WithMany().HasForeignKey(c => c.LiabilityAccountId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CardStatementPayment>(e =>
+        {
+            e.HasIndex(x => new { x.CardId, x.Year, x.Month }).IsUnique();
+            e.HasIndex(x => x.UserId);
+            // Deleting a card forgets which of its statements were paid.
+            e.HasOne(x => x.Card).WithMany().HasForeignKey(x => x.CardId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CashflowEvent>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.HasIndex(x => new { x.UserId, x.Date });
+            e.HasIndex(x => x.EntryId);
+            e.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.CounterpartAccount).WithMany().HasForeignKey(x => x.CounterpartAccountId).OnDelete(DeleteBehavior.Restrict);
+            // Deleting the entry it became makes the event pending again.
+            e.HasOne(x => x.Entry).WithMany().HasForeignKey(x => x.EntryId).OnDelete(DeleteBehavior.SetNull);
         });
 
         // Shared expenses: everything hangs off the group and goes away with it.

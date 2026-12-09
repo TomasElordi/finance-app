@@ -6,12 +6,15 @@ import CardItemSheet from "./card-item-sheet";
 import CardItemsTable from "./card-items-table";
 import PersonTotals from "./person-totals";
 import UpcomingInstallments from "./upcoming-installments";
+import CreditCardsSheet from "./credit-cards-sheet";
+import { CreditCard as CreditCardModel } from "../types/credit-card";
 
 interface CardExpensesViewProps {
   statement: CardStatement;
   upcoming: CardUpcoming;
   accounts: Account[];
   people: Person[];
+  cards: CreditCardModel[];
   year: number;
   month: number;
 }
@@ -21,6 +24,7 @@ export default function CardExpensesView({
   upcoming,
   accounts,
   people,
+  cards,
   year,
   month,
 }: CardExpensesViewProps) {
@@ -30,7 +34,8 @@ export default function CardExpensesView({
         <h1 className="text-2xl font-semibold">Tarjeta de crédito</h1>
         <div className="flex items-center gap-3">
           <PeriodSelector year={year} month={month} allowFuture />
-          <CardItemSheet accounts={accounts} people={people} year={year} month={month} />
+          <CreditCardsSheet cards={cards} accounts={accounts} />
+          <CardItemSheet accounts={accounts} people={people} year={year} month={month} cards={cards} />
         </div>
       </div>
 
@@ -54,6 +59,7 @@ export default function CardExpensesView({
             people={people}
             year={year}
             month={month}
+            cards={cards}
           />
           <section className="flex flex-col gap-3">
             <h2 className="text-sm font-semibold text-muted-foreground">Por persona</h2>

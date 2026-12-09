@@ -12,6 +12,8 @@ public class AccountGroupResponseDto
     public required decimal Balance { get; set; }
     public required int AccountCount { get; set; }
     public required bool Archived { get; set; }
+    // Asset rubros: its accounts are cash (Disponibilidades) for the cash flow.
+    public required bool IsCash { get; set; }
 }
 
 public class GetAccountGroupsResponseDto
@@ -40,4 +42,9 @@ public class MergeAccountGroupRequestDto
 {
     [Required]
     public required Guid TargetGroupId { get; set; }
+}
+
+public class PutAccountGroupCashRequestDto
+{
+    public required bool IsCash { get; set; }
 }

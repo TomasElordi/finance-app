@@ -23,6 +23,7 @@ export async function replicatePreviousBudgetAction(
 
     revalidateTag("budgets", {});
     revalidateTag("budget-summary", {});
+    revalidateTag("cashflow", {});
     refresh();
     return { status: "success" };
   } catch {

@@ -32,6 +32,9 @@ builder.Services.AddScoped<IEntryService, EntryService>();
 builder.Services.AddScoped<IBudgetService, BudgetService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<ICardService, CardService>();
+builder.Services.AddScoped<ICreditCardService, CreditCardService>();
+builder.Services.AddScoped<ICashflowService, CashflowService>();
+builder.Services.AddScoped<ICashflowEventService, CashflowEventService>();
 builder.Services.AddScoped<ISharedGroupService, SharedGroupService>();
 builder.Services.AddScoped<IInvestmentService, InvestmentService>();
 builder.Services.AddScoped<IInvestmentQuoteService, InvestmentQuoteService>();
@@ -58,6 +61,7 @@ builder.Services.AddMcpServer()
     .WithTools<CardTools>()
     .WithTools<ReportTools>()
     .WithTools<BudgetTools>()
+    .WithTools<CashflowTools>()
     .WithTools<InvestmentTools>();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi

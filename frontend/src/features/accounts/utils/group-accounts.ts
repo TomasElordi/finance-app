@@ -6,6 +6,8 @@ export interface RubroWithAccounts {
   name: string;
   nature: string;
   balance: number;
+  // Marked as Disponibilidades (only known when the rubros come from `groups`).
+  isCash?: boolean;
   accounts: Account[];
 }
 
@@ -16,7 +18,7 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 export function groupAccountsByRubro(accounts: Account[], groups?: AccountGroup[]): RubroWithAccounts[] {
   const rubros = new Map<string, RubroWithAccounts>();
   for (const g of groups ?? []) {
-    rubros.set(g.id, { id: g.id, name: g.name, nature: g.nature, balance: g.balance, accounts: [] });
+    rubros.set(g.id, { id: g.id, name: g.name, nature: g.nature, balance: g.balance, isCash: g.isCash, accounts: [] });
   }
   for (const account of accounts) {
     let rubro = rubros.get(account.groupId);

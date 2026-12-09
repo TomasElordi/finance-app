@@ -23,6 +23,7 @@ import {
   CircleDollarSign,
   CreditCard,
   House,
+  Landmark,
   LogOut,
   Plug,
   Receipt,
@@ -64,6 +65,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/expenses", label: "Gastos", icon: Receipt },
       { href: "/budget", label: "Presupuesto", icon: Target },
+      { href: "/cashflow", label: "Flujo de caja", icon: Landmark },
       { href: "/reports", label: "Reportes", icon: BarChart2 },
     ],
   },

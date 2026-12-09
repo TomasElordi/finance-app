@@ -3,7 +3,7 @@ import { Account, AccountGroup } from "../types/account";
 import { accountLabel, groupAccountsByRubro } from "./group-accounts";
 
 const account = (id: string, name: string, groupId: string, groupName: string, nature = "Expense", balance = 0): Account => ({
-  id, name, groupId, groupName, nature, balance, archived: false,
+  id, name, groupId, groupName, nature, balance, archived: false, expectedDay: null,
 });
 
 describe("groupAccountsByRubro", () => {
@@ -21,8 +21,8 @@ describe("groupAccountsByRubro", () => {
 
   it("lists every given rubro, empty ones too, with the rubro's own balance", () => {
     const groups: AccountGroup[] = [
-      { id: "g1", name: "Alimentos", nature: "Expense", balance: 150, accountCount: 1, archived: false },
-      { id: "g3", name: "Vacío", nature: "Expense", balance: 0, accountCount: 0, archived: false },
+      { id: "g1", name: "Alimentos", nature: "Expense", balance: 150, accountCount: 1, archived: false, isCash: false },
+      { id: "g3", name: "Vacío", nature: "Expense", balance: 0, accountCount: 0, archived: false, isCash: false },
     ];
 
     const result = groupAccountsByRubro([account("1", "Carnicería", "g1", "Alimentos", "Expense", 99)], groups);

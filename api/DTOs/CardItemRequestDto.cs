@@ -11,6 +11,8 @@ public class CardItemRequestDto
     public required CardItemType Type { get; set; }
     public Guid? AccountId { get; set; }
     public Guid? PersonId { get; set; }
+    // Null keeps the item's card; a new item then goes to the user's only card, if there's one.
+    public Guid? CardId { get; set; }
     public required int Year { get; set; }
     public required int Month { get; set; }
     public int CurrentInstallment { get; set; } = 1;

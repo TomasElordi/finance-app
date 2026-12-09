@@ -30,6 +30,7 @@ export async function upsertBudgetsAction(items: UpsertBudgetItem[]): Promise<Up
 
     revalidateTag("budgets", {});
     revalidateTag("budget-summary", {});
+    revalidateTag("cashflow", {});
     refresh();
     return { status: "success" };
   } catch {

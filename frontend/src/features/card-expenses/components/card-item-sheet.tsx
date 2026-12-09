@@ -32,6 +32,7 @@ import {
 } from "../types/card";
 import { saveCardItemAction } from "../actions/save-card-item";
 import { createPersonAction } from "../actions/create-person";
+import { CreditCard } from "../types/credit-card";
 
 // Radix Select doesn't accept "" as an item value.
 const NONE = "none";
@@ -51,6 +52,8 @@ interface CardItemSheetProps {
   year: number;
   month: number;
   item?: CardItem;
+  // The user's credit cards: with more than one, the item picks its card.
+  cards?: CreditCard[];
 }
 
 interface Draft {
@@ -63,6 +66,7 @@ interface Draft {
   currentInstallment: string;
   installments: string;
   fromThisMonth: boolean;
+  cardId: string;
 }
 
 function draftFrom(item?: CardItem): Draft {
@@ -80,10 +84,11 @@ function draftFrom(item?: CardItem): Draft {
     currentInstallment: String(item && !item.isRecurring ? item.installmentNumber : 1),
     installments: String(item && item.installments > 1 ? item.installments : 2),
     fromThisMonth: true,
+    cardId: item?.cardId ?? NONE,
   };
 }
 
-export default function CardItemSheet({ accounts, people, year, month, item }: CardItemSheetProps) {
+export default function CardItemSheet({ accounts, people, year, month, item, cards = [] }: CardItemSheetProps) {
   const isEdit = !!item;
   // Only a recurring item already charged in earlier months can be edited "from this month on".
   const canSplit = !!item && startedBefore(item, year, month);
@@ -157,6 +162,7 @@ export default function CardItemSheet({ accounts, people, year, month, item }: C
           installments,
           isRecurring: payment === "recurring",
           fromThisMonth: canSplit && draft.fromThisMonth,
+          cardId: draft.cardId === NONE ? null : draft.cardId,
         },
         item?.id,
       );
@@ -290,6 +296,25 @@ export default function CardItemSheet({ accounts, people, year, month, item }: C
                 </div>
               )}
             </div>
+          )}
+
+          {cards.length > 1 && (
+            <Field>
+              <FieldLabel>Tarjeta</FieldLabel>
+              <Select value={draft.cardId} onValueChange={(v) => update("cardId", v)}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {draft.cardId === NONE && <SelectItem value={NONE}>Sin tarjeta</SelectItem>}
+                  {cards.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
           )}
 
           <Field>

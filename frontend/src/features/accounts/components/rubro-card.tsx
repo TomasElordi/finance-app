@@ -5,6 +5,7 @@ import RenameRubroSheet from "./rename-rubro-sheet";
 import MergeRubroSheet from "./merge-rubro-sheet";
 import DeleteRubroForm from "./delete-rubro-form";
 import ArchiveRubroButton from "./archive-rubro-button";
+import CashRubroToggle from "./cash-rubro-toggle";
 
 interface RubroCardProps {
   // With its active accounts only
@@ -19,7 +20,10 @@ export default function RubroCard({ rubro, sameNature, accountCount }: RubroCard
   return (
     <div className="flex flex-col rounded-lg border bg-card">
       <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
-        <span className="font-medium">{rubro.name}</span>
+        <span className="flex items-center gap-2 font-medium">
+          {rubro.name}
+          {rubro.nature === "Asset" && <CashRubroToggle id={rubro.id} name={rubro.name} isCash={rubro.isCash ?? false} />}
+        </span>
         <div className="flex items-center gap-1">
           <span className="mr-2 text-sm font-semibold tabular-nums">{formatCurrency(rubro.balance)}</span>
           <RenameRubroSheet rubro={rubro} />

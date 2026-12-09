@@ -43,6 +43,7 @@ public class CardTools(ICardService service, IHttpContextAccessor httpContextAcc
         - Recurring charge (e.g. a subscription): set isRecurring = true; it shows up every month from this one on. Recurring items can't be in installments.
         - Only Expense items can be in installments or recurring; Tax (impuestos) and Credit (bonificaciones/devoluciones) are single-month.
         Use list_card_people to resolve a person's name; leave personId empty for the user's own expenses. accountId is an optional expense account from list_accounts; it can't be an archived one.
+        cardId is the credit card from list_credit_cards; leave it empty when the user has a single card.
         """)]
     public Task<object> CreateCardItem(
         [Description("Statement year, e.g. 2026")] int year,
@@ -54,9 +55,11 @@ public class CardTools(ICardService service, IHttpContextAccessor httpContextAcc
         [Description("Optional account id from list_accounts")] Guid? accountId = null,
         [Description("Total number of installments (1 if paid in one go)")] int installments = 1,
         [Description("Installment number shown on this month's statement (1-based)")] int currentInstallment = 1,
-        [Description("True for a charge that repeats every month")] bool isRecurring = false)
+        [Description("True for a charge that repeats every month")] bool isRecurring = false,
+        [Description("Credit card id from list_credit_cards. Empty uses the user's only card, if there's one.")] Guid? cardId = null)
         => Run(async () => (object)await service.CreateItemAsync(CurrentUserId, new CardItemRequestDto
         {
+            CardId = cardId,
             Year = year,
             Month = month,
             Name = name,

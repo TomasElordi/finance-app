@@ -9,6 +9,6 @@ describe("revalidateEntryDependents", () => {
   it("invalidates every cached view derived from entries", () => {
     revalidateEntryDependents();
     const tags = vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag);
-    expect(tags.sort()).toEqual(["accounts", "budget-summary", "entries", "reports"]);
+    expect(tags.sort()).toEqual(["accounts", "budget-summary", "cashflow", "entries", "reports"]);
   });
 });

@@ -3,7 +3,7 @@ import { Account } from "../types/account";
 import { selectableAccounts } from "./account-select-items";
 
 const account = (id: string, archived = false): Account => ({
-  id, name: `Cuenta ${id}`, groupId: "g1", groupName: "Rubro", nature: "Expense", balance: 0, archived,
+  id, name: `Cuenta ${id}`, groupId: "g1", groupName: "Rubro", nature: "Expense", balance: 0, archived, expectedDay: null,
 });
 
 describe("selectableAccounts", () => {

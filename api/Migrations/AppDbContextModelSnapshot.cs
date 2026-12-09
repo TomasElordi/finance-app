@@ -39,6 +39,10 @@ namespace api.Migrations
                         .HasColumnType("numeric")
                         .HasColumnName("balance");
 
+                    b.Property<int?>("ExpectedDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("expected_day");
+
                     b.Property<Guid>("GroupId")
                         .HasColumnType("uuid")
                         .HasColumnName("group_id");
@@ -78,6 +82,10 @@ namespace api.Migrations
                     b.Property<bool>("Archived")
                         .HasColumnType("boolean")
                         .HasColumnName("archived");
+
+                    b.Property<bool>("IsCash")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_cash");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -157,6 +165,10 @@ namespace api.Migrations
                         .HasColumnType("numeric")
                         .HasColumnName("amount");
 
+                    b.Property<Guid?>("CardId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("card_id");
+
                     b.Property<int?>("EndMonth")
                         .HasColumnType("integer")
                         .HasColumnName("end_month");
@@ -205,6 +217,9 @@ namespace api.Migrations
                     b.HasIndex("AccountId")
                         .HasDatabaseName("ix_card_items_account_id");
 
+                    b.HasIndex("CardId")
+                        .HasDatabaseName("ix_card_items_card_id");
+
                     b.HasIndex("PersonId")
                         .HasDatabaseName("ix_card_items_person_id");
 
@@ -212,6 +227,157 @@ namespace api.Migrations
                         .HasDatabaseName("ix_card_items_user_id");
 
                     b.ToTable("card_items", (string)null);
+                });
+
+            modelBuilder.Entity("api.Models.CardStatementPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("card_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer")
+                        .HasColumnName("month");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id")
+                        .HasName("pk_card_statement_payments");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_card_statement_payments_user_id");
+
+                    b.HasIndex("CardId", "Year", "Month")
+                        .IsUnique()
+                        .HasDatabaseName("ix_card_statement_payments_card_id_year_month");
+
+                    b.ToTable("card_statement_payments", (string)null);
+                });
+
+            modelBuilder.Entity("api.Models.CashflowEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("CounterpartAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("counterpart_account_id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<Guid?>("EntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entry_id");
+
+                    b.Property<bool>("Repeats")
+                        .HasColumnType("boolean")
+                        .HasColumnName("repeats");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cashflow_events");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_cashflow_events_account_id");
+
+                    b.HasIndex("CounterpartAccountId")
+                        .HasDatabaseName("ix_cashflow_events_counterpart_account_id");
+
+                    b.HasIndex("EntryId")
+                        .HasDatabaseName("ix_cashflow_events_entry_id");
+
+                    b.HasIndex("UserId", "Date")
+                        .HasDatabaseName("ix_cashflow_events_user_id_date");
+
+                    b.ToTable("cashflow_events", (string)null);
+                });
+
+            modelBuilder.Entity("api.Models.CreditCard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("ClosingDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("closing_day");
+
+                    b.Property<int>("DueDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("due_day");
+
+                    b.Property<Guid?>("LiabilityAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("liability_account_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("PaymentAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_account_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_credit_cards");
+
+                    b.HasIndex("LiabilityAccountId")
+                        .HasDatabaseName("ix_credit_cards_liability_account_id");
+
+                    b.HasIndex("PaymentAccountId")
+                        .HasDatabaseName("ix_credit_cards_payment_account_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_credit_cards_user_id");
+
+                    b.ToTable("credit_cards", (string)null);
                 });
 
             modelBuilder.Entity("api.Models.Entry", b =>
@@ -1205,6 +1371,10 @@ namespace api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal?>("CashCushion")
+                        .HasColumnType("numeric")
+                        .HasColumnName("cash_cushion");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1300,6 +1470,12 @@ namespace api.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_card_items_accounts_account_id");
 
+                    b.HasOne("api.Models.CreditCard", "Card")
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_card_items_credit_cards_card_id");
+
                     b.HasOne("api.Models.Person", "Person")
                         .WithMany()
                         .HasForeignKey("PersonId")
@@ -1315,7 +1491,96 @@ namespace api.Migrations
 
                     b.Navigation("Account");
 
+                    b.Navigation("Card");
+
                     b.Navigation("Person");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("api.Models.CardStatementPayment", b =>
+                {
+                    b.HasOne("api.Models.CreditCard", "Card")
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_card_statement_payments_credit_cards_card_id");
+
+                    b.HasOne("api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_card_statement_payments_users_user_id");
+
+                    b.Navigation("Card");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("api.Models.CashflowEvent", b =>
+                {
+                    b.HasOne("api.Models.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_cashflow_events_accounts_account_id");
+
+                    b.HasOne("api.Models.Account", "CounterpartAccount")
+                        .WithMany()
+                        .HasForeignKey("CounterpartAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_cashflow_events_accounts_counterpart_account_id");
+
+                    b.HasOne("api.Models.Entry", "Entry")
+                        .WithMany()
+                        .HasForeignKey("EntryId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_cashflow_events_entries_entry_id");
+
+                    b.HasOne("api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_cashflow_events_users_user_id");
+
+                    b.Navigation("Account");
+
+                    b.Navigation("CounterpartAccount");
+
+                    b.Navigation("Entry");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("api.Models.CreditCard", b =>
+                {
+                    b.HasOne("api.Models.Account", "LiabilityAccount")
+                        .WithMany()
+                        .HasForeignKey("LiabilityAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_credit_cards_accounts_liability_account_id");
+
+                    b.HasOne("api.Models.Account", "PaymentAccount")
+                        .WithMany()
+                        .HasForeignKey("PaymentAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_credit_cards_accounts_payment_account_id");
+
+                    b.HasOne("api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_credit_cards_users_user_id");
+
+                    b.Navigation("LiabilityAccount");
+
+                    b.Navigation("PaymentAccount");
 
                     b.Navigation("User");
                 });

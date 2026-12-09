@@ -55,3 +55,10 @@ export async function updateAccountAction(_prev: ActionState, formData: FormData
   if (!groupId.success) return invalid("Elegí un rubro");
   return sendAccountChange(apiPath`/account/${id.data}`, "PUT", { name: name.data, groupId: groupId.data });
 }
+
+// Marks an Asset rubro as cash (Disponibilidades): the cash flow follows its accounts.
+export async function setRubroCashAction(id: string, isCash: boolean): Promise<ActionState> {
+  const parsed = Id.safeParse(id);
+  if (!parsed.success) return invalid("Rubro inválido");
+  return sendAccountChange(apiPath`/account-group/${parsed.data}/cash`, "PUT", { isCash: isCash === true });
+}

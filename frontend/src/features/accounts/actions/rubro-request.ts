@@ -17,7 +17,7 @@ export async function sendAccountChange(path: string, method: "POST" | "PUT" | "
       return { status: "error", message: response.message, errors: {} };
     }
 
-    for (const tag of ["accounts", "budgets", "budget-summary", "reports"]) revalidateTag(tag, {});
+    for (const tag of ["accounts", "budgets", "budget-summary", "reports", "cashflow"]) revalidateTag(tag, {});
     refresh();
     return { status: "success" };
   } catch {
