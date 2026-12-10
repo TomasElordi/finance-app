@@ -75,7 +75,8 @@ describe("BudgetSheet payment days", () => {
     fireEvent.change(day("Gas"), { target: { value: "40" } });
     save();
     expect(await screen.findByText("Gas: El día tiene que estar entre 1 y 31")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Guardar" })).toBeTruthy();
+    // The error can show while the save is still pending ("Guardando..."): wait for it to end.
+    expect(await screen.findByRole("button", { name: "Guardar" })).toBeTruthy();
   });
 
   it("sends nothing when nothing changed", async () => {

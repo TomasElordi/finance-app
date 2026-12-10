@@ -42,7 +42,8 @@ export default function BudgetView({
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Presupuesto</h1>
         <div className="flex items-center gap-3">
-          <PeriodSelector year={year} month={month} />
+          {/* Future months can be budgeted ahead of time. */}
+          <PeriodSelector year={year} month={month} allowFuture />
           <BudgetSheet
             groups={groups}
             accounts={accounts}

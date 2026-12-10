@@ -434,6 +434,35 @@ public class BudgetTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // ---- Future months ----
+
+    // Budgets can be set ahead of time: a future month is edited, replicated and reported like
+    // any other, with nothing spent yet.
+    [Fact]
+    public async Task FutureMonths_CanBeBudgetedEditedAndReplicated()
+    {
+        var user = await api.CreateUserAsync();
+        var chart = await user.CreateChartAsync();
+        var first = DateTime.UtcNow.AddMonths(2);
+        var second = first.AddMonths(1);
+        // Spending this month doesn't count for the future one.
+        await user.CreateEntryAsync(DateTimeOffset.UtcNow, Dr(chart.Groceries.Id, 70), Cr(chart.Cash.Id, 70));
+
+        Assert.Equal(HttpStatusCode.OK, (await UpsertAsync(user, Item(chart.Groceries.Id, first.Year, first.Month, 500))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await UpsertAsync(user, Item(chart.Groceries.Id, first.Year, first.Month, 650))).StatusCode);
+        var replicate = await user.Client.PostAsync($"/api/budget/replicate-previous?year={second.Year}&month={second.Month}", null);
+
+        Assert.Equal(HttpStatusCode.OK, replicate.StatusCode);
+        Assert.Equal(650m, Assert.Single(await GetBudgetsAsync(user, first.Year, first.Month)).Amount);
+        Assert.Equal(650m, Assert.Single(await GetBudgetsAsync(user, second.Year, second.Month)).Amount);
+        var summary = Assert.Single(await GetSummaryAsync(user, first.Year, first.Month));
+        Assert.Equal(650m, summary.BudgetedAmount);
+        Assert.Equal(0m, summary.ActualAmount);
+        var overview = await GetOverviewAsync(user, second.Year, second.Month);
+        Assert.Equal(650m, overview.TotalBudgeted);
+        Assert.Equal(0m, overview.TotalActual);
+    }
+
     // ---- Replicate previous month ----
 
     [Fact]
