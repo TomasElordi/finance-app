@@ -1,4 +1,4 @@
-import { CashflowDay, CashflowMovement, CashflowMovementKind, CashflowStatus } from "../types/cashflow";
+import { CashflowDay, CashflowMovement, CashflowMovementKind, CashflowPeriod, CashflowStatus } from "../types/cashflow";
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
@@ -6,6 +6,13 @@ const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "
 export function formatDay(date: string): string {
   const [, month, day] = date.split("-").map(Number);
   return `${day} ${MONTHS[month - 1]}`;
+}
+
+// Whether year/month is before, the same as or after the month of `today` (yyyy-mm-dd).
+export function periodOf({ today }: { today: string }, year: number, month: number): CashflowPeriod {
+  const [todayYear, todayMonth] = today.split("-").map(Number);
+  const diff = year * 12 + month - (todayYear * 12 + todayMonth);
+  return diff < 0 ? "past" : diff === 0 ? "current" : "next";
 }
 
 export interface ChartPoint {

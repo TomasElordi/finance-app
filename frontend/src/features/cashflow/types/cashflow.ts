@@ -23,24 +23,28 @@ export interface CashflowDay {
   closing: number;
 }
 
+// Which month a cash flow shows, from today: past is all real, next is all projected.
+export type CashflowPeriod = "past" | "current" | "next";
+
 // Day-by-day balance of the cash accounts: real up to today, projected after.
 export interface Cashflow {
   year: number;
   month: number;
   today: string;
   from: string;
-  // For the current month, today + 35 days: into next month.
+  // For the current month, today + 35 days: into next month. Otherwise the month's last day.
   to: string;
   hasCashAccounts: boolean;
   cashAccounts: string[];
   cashCushion: number | null;
+  // End of today; for a past month, of its last day; for next month, the projected opening.
   currentBalance: number;
   floorBalance: number;
   floorDate: string;
   monthEndBalance: number;
   status: CashflowStatus;
   days: CashflowDay[];
-  // Card statements due from the month's first day to `to` (current month only).
+  // Card statements due from the month's first day to `to` (current and next month only).
   cardStatements: CashflowCardStatement[];
   warnings: string[];
 }

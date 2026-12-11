@@ -19,9 +19,9 @@ export default function CashflowPage({ searchParams }: CashflowPageProps) {
 async function CashflowSectionWrapper({ searchParams }: { searchParams: Promise<{ year?: string; month?: string }> }) {
   const params = await searchParams;
   let { year, month } = parsePeriod(params);
-  // The cash flow is projected from the current month: a later one in the URL shows this one.
+  // The cash flow is projected up to next month: a later one in the URL shows this one.
   const today = argentinaToday();
-  if (year * 12 + month > today.year * 12 + today.month) ({ year, month } = today);
+  if (year * 12 + month > today.year * 12 + today.month + 1) ({ year, month } = today);
 
   return <CashflowSection year={year} month={month} />;
 }

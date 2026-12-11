@@ -201,12 +201,13 @@ internal static class CashflowCalculator
         Assumed = assumed
     };
 
-    // Current balance: end of today, or of the last day if today is past the range. Floor: the
-    // lowest end-of-day balance from today on (the whole range, if it's all in the past).
+    // Current balance: end of today, or of the last day if today is past the range, or the
+    // opening of the first day if the range is all ahead (next month). Floor: the lowest
+    // end-of-day balance from today on (the whole range, if it's all in the past or all ahead).
     public static CashflowSummary Summarize(List<CashflowDayDto> days, DateOnly today, DateOnly monthEnd, decimal? cushion)
     {
-        var current = days.LastOrDefault(d => d.Date <= today) ?? days[0];
-        var ahead = today > days[^1].Date ? days : days.Where(d => d.Date >= current.Date).ToList();
+        var current = days.LastOrDefault(d => d.Date <= today);
+        var ahead = current is null || today > days[^1].Date ? days : days.Where(d => d.Date >= current.Date).ToList();
         var floor = ahead.MinBy(d => d.Closing)!;
         var monthEndDay = days.Last(d => d.Date <= monthEnd);
 
@@ -214,6 +215,6 @@ internal static class CashflowCalculator
             ? CashflowStatus.Danger
             : cushion is { } c && floor.Closing < c ? CashflowStatus.Warning : CashflowStatus.Ok;
 
-        return new CashflowSummary(current.Closing, floor.Closing, floor.Date, monthEndDay.Closing, status);
+        return new CashflowSummary(current?.Closing ?? days[0].Opening, floor.Closing, floor.Date, monthEndDay.Closing, status);
     }
 }

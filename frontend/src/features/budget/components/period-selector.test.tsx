@@ -27,6 +27,16 @@ describe("PeriodSelector", () => {
     expect((next() as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("stops at maxMonthsAhead past the current month", () => {
+    const nextMonth = new Date(today.year, today.month, 1);
+    render(<PeriodSelector year={today.year} month={today.month} maxMonthsAhead={1} />);
+    expect((next() as HTMLButtonElement).disabled).toBe(false);
+    cleanup();
+
+    render(<PeriodSelector year={nextMonth.getFullYear()} month={nextMonth.getMonth() + 1} maxMonthsAhead={1} />);
+    expect((next() as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("goes past the current month with allowFuture, keeping other params", () => {
     render(<PeriodSelector year={today.year} month={today.month} allowFuture />);
     expect((next() as HTMLButtonElement).disabled).toBe(false);

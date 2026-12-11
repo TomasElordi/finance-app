@@ -5,6 +5,7 @@ import PeriodSelector from "@/src/features/budget/components/period-selector";
 import { Button } from "@/src/shared/components/ui/button";
 import { PAGES } from "@/src/shared/lib/pages";
 import { Cashflow, CashflowEvent } from "../types/cashflow";
+import { periodOf } from "../utils/cashflow";
 import CardStatements from "./card-statements";
 import CashflowChart from "./cashflow-chart";
 import CashflowEvents from "./cashflow-events";
@@ -26,8 +27,9 @@ interface CashflowViewProps {
 }
 
 export default function CashflowView({ flow, events, cashAccounts, counterpartAccounts, budgeted, year, month }: CashflowViewProps) {
-  const isCurrent = flow.today.slice(0, 7) === `${year}-${String(month).padStart(2, "0")}`;
-  // A new event defaults to today in the current month, or to the 1st of a past one.
+  const period = periodOf(flow, year, month);
+  const isCurrent = period === "current";
+  // A new event defaults to today in the current month, or to the 1st of a past or next one.
   const defaultDate = isCurrent ? flow.today : flow.from;
 
   return (
@@ -35,7 +37,7 @@ export default function CashflowView({ flow, events, cashAccounts, counterpartAc
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Flujo de caja</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <PeriodSelector year={year} month={month} />
+          <PeriodSelector year={year} month={month} maxMonthsAhead={1} />
           {flow.hasCashAccounts && (
             <>
               <ExpectedDaysSheet budgeted={budgeted} />
@@ -74,7 +76,7 @@ export default function CashflowView({ flow, events, cashAccounts, counterpartAc
             </div>
           )}
 
-          <CashflowKpis flow={flow} isCurrent={isCurrent} />
+          <CashflowKpis flow={flow} period={period} />
 
           <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
@@ -86,14 +88,14 @@ export default function CashflowView({ flow, events, cashAccounts, counterpartAc
             <CashflowChart days={flow.days} today={flow.today} cushion={flow.cashCushion} />
           </section>
 
-          {isCurrent && (
+          {period !== "past" && (
             <section className="flex flex-col gap-3">
               <h2 className="text-sm font-semibold text-muted-foreground">Próximos movimientos</h2>
               <UpcomingMovements days={flow.days} />
             </section>
           )}
 
-          {isCurrent && flow.cardStatements.length > 0 && (
+          {period !== "past" && flow.cardStatements.length > 0 && (
             <section className="flex flex-col gap-3">
               <h2 className="text-sm font-semibold text-muted-foreground">Resúmenes de tarjeta</h2>
               <CardStatements statements={flow.cardStatements} today={flow.today} />

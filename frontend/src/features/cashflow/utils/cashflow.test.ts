@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CashflowDay, CashflowMovement } from "../types/cashflow";
-import { balanceZoneStops, chartPoints, formatDay, formatMonth, upcomingRows, variableByMonth } from "./cashflow";
+import { balanceZoneStops, chartPoints, formatDay, formatMonth, periodOf, upcomingRows, variableByMonth } from "./cashflow";
 
 function movement(overrides: Partial<CashflowMovement> = {}): CashflowMovement {
   return { kind: "Entry", title: "x", amount: -1, eventId: null, overdue: false, assumed: false, ...overrides };
@@ -14,6 +14,16 @@ describe("formatDay", () => {
   it("shows the day and the short month without time zone shifts", () => {
     expect(formatDay("2026-12-01")).toBe("1 dic");
     expect(formatDay("2027-01-31")).toBe("31 ene");
+  });
+});
+
+describe("periodOf", () => {
+  it("compares the month with today's, across a year change", () => {
+    const flow = { today: "2026-12-11" };
+    expect(periodOf(flow, 2026, 11)).toBe("past");
+    expect(periodOf(flow, 2025, 12)).toBe("past");
+    expect(periodOf(flow, 2026, 12)).toBe("current");
+    expect(periodOf(flow, 2027, 1)).toBe("next");
   });
 });
 
