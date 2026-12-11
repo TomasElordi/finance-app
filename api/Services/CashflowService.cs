@@ -32,8 +32,10 @@ public class CashflowService(AppDbContext db, TimeProvider clock) : ICashflowSer
         var cashAccounts = await db.Accounts
             .Where(a => a.UserId == userId && a.Group.IsCash)
             .OrderBy(a => a.Name)
-            .Select(a => new { a.Id, a.Name })
+            .Select(a => new { a.Id, a.Name, a.Archived })
             .ToListAsync();
+        // Archived accounts still count, for the months they held money (archiving needs a zero
+        // balance, so they add nothing today), but they aren't listed.
         var cashIds = cashAccounts.Select(a => a.Id).ToList();
         var warnings = new List<string>();
         if (cashIds.Count == 0)
@@ -80,7 +82,7 @@ public class CashflowService(AppDbContext db, TimeProvider clock) : ICashflowSer
             From = from,
             To = to,
             HasCashAccounts = cashIds.Count > 0,
-            CashAccounts = cashAccounts.Select(a => a.Name).ToList(),
+            CashAccounts = cashAccounts.Where(a => !a.Archived).Select(a => a.Name).ToList(),
             CashCushion = cushion,
             CurrentBalance = summary.CurrentBalance,
             FloorBalance = summary.FloorBalance,
