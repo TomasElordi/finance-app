@@ -20,13 +20,18 @@ public class CashflowService(AppDbContext db, TimeProvider clock) : ICashflowSer
         Period.Validate(year, month);
         var today = ArgentinaTime.Today(clock);
         var current = today.Year * 12 + today.Month;
-        if (year * 12 + month > current)
-            throw new ValidationException("El flujo de caja se proyecta desde el mes en curso: elegí este mes o uno anterior.");
+        var requested = year * 12 + month;
+        if (requested > current + 1)
+            throw new ValidationException("El flujo de caja se proyecta hasta el mes que viene: elegí este mes, el siguiente o uno anterior.");
 
         var from = new DateOnly(year, month, 1);
         var monthEnd = from.AddMonths(1).AddDays(-1);
-        var isCurrent = year * 12 + month == current;
+        var isCurrent = requested == current;
+        var isNext = requested == current + 1;
         var to = isCurrent ? today.AddDays(WindowDays) : monthEnd;
+        // Next month starts from the balance projected for the end of this one: the projection
+        // runs from the 1st of this month, and only next month's days are returned.
+        var start = isNext ? from.AddMonths(-1) : from;
 
         var cushion = await db.Users.Where(u => u.Id == userId).Select(u => u.CashCushion).SingleAsync();
         var cashAccounts = await db.Accounts
@@ -41,7 +46,7 @@ public class CashflowService(AppDbContext db, TimeProvider clock) : ICashflowSer
         if (cashIds.Count == 0)
             warnings.Add("Marcá en Cuentas qué rubros son Disponibilidades (por ejemplo Mercado Pago y Caja) para ver el flujo de caja.");
 
-        var fromUtc = ToUtc(from);
+        var fromUtc = ToUtc(start);
         var opening = await db.EntryLines
             .Where(l => cashIds.Contains(l.AccountId) && l.Entry.UserId == userId && l.Entry.Date < fromUtc)
             .SumAsync(l => l.Type == EntryLineType.Debit ? l.Amount : -l.Amount);
@@ -59,11 +64,11 @@ public class CashflowService(AppDbContext db, TimeProvider clock) : ICashflowSer
             .ToList();
 
         var months = new List<MonthPlan>();
-        if (isCurrent && cashIds.Count > 0)
+        if ((isCurrent || isNext) && cashIds.Count > 0)
         {
             var cards = await db.CreditCards.Where(c => c.UserId == userId).ToListAsync();
             MonthPlan? currentPlan = null;
-            for (var m = from; m <= to; m = m.AddMonths(1))
+            for (var m = start; m <= to; m = m.AddMonths(1))
             {
                 var plan = await PlanMonthAsync(userId, m.Year, m.Month, cards, currentPlan, warnings);
                 currentPlan ??= plan;
@@ -71,7 +76,9 @@ public class CashflowService(AppDbContext db, TimeProvider clock) : ICashflowSer
             }
         }
 
-        var days = CashflowCalculator.Calculate(new CashflowInput(from, to, today, opening, movements, months));
+        var days = CashflowCalculator.Calculate(new CashflowInput(start, to, today, opening, movements, months));
+        if (isNext)
+            days = days.Where(d => d.Date >= from).ToList();
         var summary = CashflowCalculator.Summarize(days, today, monthEnd, cushion);
 
         return new CashflowDto

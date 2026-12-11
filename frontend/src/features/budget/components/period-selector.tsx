@@ -14,14 +14,16 @@ interface PeriodSelectorProps {
   year: number;
   month: number;
   allowFuture?: boolean;
+  // How many months past the current one can be reached, when allowFuture is off.
+  maxMonthsAhead?: number;
 }
 
-export default function PeriodSelector({ year, month, allowFuture = false }: PeriodSelectorProps) {
+export default function PeriodSelector({ year, month, allowFuture = false, maxMonthsAhead = 0 }: PeriodSelectorProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
   const today = argentinaToday();
-  const isCurrentPeriod = year === today.year && month === today.month;
+  const monthsAhead = year * 12 + month - (today.year * 12 + today.month);
 
   function navigate(delta: number) {
     const date = new Date(year, month - 1 + delta, 1);
@@ -43,7 +45,7 @@ export default function PeriodSelector({ year, month, allowFuture = false }: Per
         variant="outline"
         size="icon"
         onClick={() => navigate(1)}
-        disabled={isCurrentPeriod && !allowFuture}
+        disabled={!allowFuture && monthsAhead >= maxMonthsAhead}
       >
         <ChevronRight className="h-4 w-4" />
       </Button>

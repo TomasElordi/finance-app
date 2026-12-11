@@ -5,7 +5,8 @@ using System.Text.Json.Serialization;
 namespace api.DTOs;
 
 // Day-by-day balance of the cash accounts (the rubros marked as Disponibilidades): real up to
-// today, projected from tomorrow to To. A month before the current one is all real.
+// today, projected from tomorrow to To. A month before the current one is all real; next month
+// is all projected, starting from the balance projected for the end of this one.
 public class CashflowDto
 {
     public required int Year { get; set; }
@@ -19,15 +20,16 @@ public class CashflowDto
     public required bool HasCashAccounts { get; set; }
     public required List<string> CashAccounts { get; set; }
     public decimal? CashCushion { get; set; }
-    // Balance at the end of today (or of the month's last day, for a past month).
+    // Balance at the end of today (or of the month's last day, for a past month, or the
+    // projected opening of the 1st, for next month).
     public required decimal CurrentBalance { get; set; }
-    // Lowest end-of-day balance from today to To (the whole month, for a past month).
+    // Lowest end-of-day balance from today to To (the whole month, for a past or next month).
     public required decimal FloorBalance { get; set; }
     public required DateOnly FloorDate { get; set; }
     public required decimal MonthEndBalance { get; set; }
     public required CashflowStatus Status { get; set; }
     public required List<CashflowDayDto> Days { get; set; }
-    // The card statements due from the month's first day to To (current month only), paid or not.
+    // The card statements due from the month's first day to To (current and next month only), paid or not.
     public required List<CashflowCardStatementDto> CardStatements { get; set; }
     // Things that make the projection incomplete, for the user to fix.
     public required List<string> Warnings { get; set; }

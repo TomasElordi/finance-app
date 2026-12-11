@@ -223,12 +223,83 @@ public class CashflowTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task Get_FutureMonth_Returns400()
+    public async Task Get_NextMonth_StartsFromDecembersProjectedClose()
+    {
+        var (user, _) = await ArrangeDecemberAsync();
+        await using var app = api.At(Dec9);
+        var client = app.ClientFor(user);
+
+        var december = await client.GetCashflowAsync(2026, 12);
+        var january = await client.GetCashflowAsync(2027, 1);
+
+        Assert.Equal(new DateOnly(2027, 1, 1), january.From);
+        Assert.Equal(new DateOnly(2027, 1, 31), january.To);
+        Assert.Equal(31, january.Days.Count);
+        Assert.All(january.Days, d => Assert.True(d.Projected));
+        // It opens with what December is projected to close with, which is also its current balance.
+        Assert.Equal(december.MonthEndBalance, january.Days[0].Opening);
+        Assert.Equal(12_300m, january.CurrentBalance);
+
+        // No January budget yet: December's are assumed. Groceries over the whole month,
+        // utilities on the 15th.
+        var movements = january.Days.SelectMany(d => d.Movements).ToList();
+        Assert.All(movements, m => Assert.True(m.Assumed));
+        Assert.Equal(31, movements.Count(m => m.Kind == CashflowMovementKind.VariableBudget));
+        Assert.Equal(-2_000m, movements.Where(m => m.Kind == CashflowMovementKind.VariableBudget).Sum(m => m.Amount));
+        Assert.Contains(january.Days.Single(d => d.Date == new DateOnly(2027, 1, 15)).Movements,
+            m => m.Kind == CashflowMovementKind.FixedBudget && m.Title == "Luz" && m.Amount == -400m);
+
+        // 12,300 - 2,000 - 400.
+        Assert.Equal(9_900m, january.MonthEndBalance);
+        Assert.Equal(new DateOnly(2027, 1, 31), january.FloorDate);
+        Assert.Equal(9_900m, january.FloorBalance);
+        Assert.Equal(CashflowStatus.Ok, january.Status);
+    }
+
+    [Fact]
+    public async Task Get_NextMonth_UsesItsOwnBudgetAndEventsWhenLoaded()
+    {
+        var (user, chart) = await ArrangeDecemberAsync();
+        Assert.Equal(HttpStatusCode.OK, (await BudgetTests.UpsertAsync(user, BudgetTests.Item(chart.Groceries.Id, 2027, 1, 3_100))).StatusCode);
+        await user.CreateEventAsync(Event(chart.MercadoPago.Id, "2027-01-05", "Sueldo", 4_000m, counterpartAccountId: chart.Salary.Id));
+        await using var app = api.At(Dec9);
+
+        var january = await app.ClientFor(user).GetCashflowAsync(2027, 1);
+
+        var movements = january.Days.SelectMany(d => d.Movements).ToList();
+        Assert.All(movements, m => Assert.False(m.Assumed));
+        Assert.DoesNotContain(movements, m => m.Kind == CashflowMovementKind.FixedBudget);
+        Assert.Equal(-3_100m, movements.Where(m => m.Kind == CashflowMovementKind.VariableBudget).Sum(m => m.Amount));
+        Assert.Equal(4_000m, Assert.Single(january.Days.Single(d => d.Date == new DateOnly(2027, 1, 5)).Movements, m => m.Kind == CashflowMovementKind.Event).Amount);
+        // 12,300 - 3,100 + 4,000.
+        Assert.Equal(13_200m, january.MonthEndBalance);
+    }
+
+    [Fact]
+    public async Task Get_NextMonth_DoesNotIncludeAnotherUsersData()
+    {
+        await ArrangeDecemberAsync();
+        var other = await api.CreateUserAsync();
+        await other.CreateCashChartAsync();
+        await using var app = api.At(Dec9);
+
+        var january = await app.ClientFor(other).GetCashflowAsync(2027, 1);
+
+        Assert.Equal(0m, january.CurrentBalance);
+        Assert.Equal(0m, january.MonthEndBalance);
+        Assert.Empty(january.Days.SelectMany(d => d.Movements));
+        Assert.Empty(january.CardStatements);
+    }
+
+    [Theory]
+    [InlineData(2027, 2)]
+    [InlineData(2027, 12)]
+    public async Task Get_MonthAfterNext_Returns400(int year, int month)
     {
         var user = await api.CreateUserAsync();
         await using var app = api.At(Dec9);
 
-        var response = await app.ClientFor(user).GetAsync("/api/cashflow?year=2027&month=1");
+        var response = await app.ClientFor(user).GetAsync($"/api/cashflow?year={year}&month={month}");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }

@@ -319,6 +319,24 @@ public class CashflowCalculatorTests
     }
 
     [Fact]
+    public void Summarize_RangeAllAhead_StartsFromTheFirstDaysOpening()
+    {
+        // Next month: every day is after today. The first day's own movements count for the floor.
+        var days = new List<CashflowDayDto>
+        {
+            new() { Date = new DateOnly(2027, 1, 1), Projected = true, Opening = 500m, Movements = [], Closing = 300m },
+            new() { Date = new DateOnly(2027, 1, 2), Projected = true, Opening = 300m, Movements = [], Closing = 400m }
+        };
+
+        var summary = CashflowCalculator.Summarize(days, Today, new DateOnly(2027, 1, 31), cushion: null);
+
+        Assert.Equal(500m, summary.CurrentBalance);
+        Assert.Equal(300m, summary.FloorBalance);
+        Assert.Equal(new DateOnly(2027, 1, 1), summary.FloorDate);
+        Assert.Equal(400m, summary.MonthEndBalance);
+    }
+
+    [Fact]
     public void Summarize_MonthEnd_IsTheLastDayOfTheMonthNotOfTheWindow()
     {
         var days = Closings(10, 10, 10, 10, 10, 10, 10, 10, 10, 20, 30);
