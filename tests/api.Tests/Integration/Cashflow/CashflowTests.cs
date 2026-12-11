@@ -202,6 +202,27 @@ public class CashflowTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Get_ArchivedCashAccount_IsNotListedButItsPastMovementsCount()
+    {
+        var user = await api.CreateUserAsync();
+        var chart = await user.CreateCashChartAsync();
+        await user.CreateEntryAsync(Day(2026, 11, 10), Dr(chart.Cash.Id, 500), Cr(chart.Capital.Id, 500));
+        await user.CreateEntryAsync(Day(2026, 11, 20), Dr(chart.MercadoPago.Id, 500), Cr(chart.Cash.Id, 500));
+        var archive = await user.Client.PostAsync($"/api/account/{chart.Cash.Id}/archive", null);
+        Assert.Equal(HttpStatusCode.OK, archive.StatusCode);
+        await using var app = api.At(Dec9);
+        var client = app.ClientFor(user);
+
+        var december = await client.GetCashflowAsync(2026, 12);
+        var november = await client.GetCashflowAsync(2026, 11);
+
+        Assert.Equal(["Mercado Pago"], december.CashAccounts);
+        Assert.Equal(500m, december.CurrentBalance);
+        Assert.Equal(["Mercado Pago"], november.CashAccounts);
+        Assert.Equal(500m, november.Days.Single(d => d.Date == new DateOnly(2026, 11, 15)).Closing);
+    }
+
+    [Fact]
     public async Task Get_FutureMonth_Returns400()
     {
         var user = await api.CreateUserAsync();
