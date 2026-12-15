@@ -63,7 +63,7 @@ public class IolQuoteTests(ApiFactory api)
                 : StubHandler.Status(HttpStatusCode.NotFound);
         });
         var dollarHandler = new StubHandler((_, _) =>
-            dollar?.Invoke() ?? StubHandler.Json("""{"compra": 1180, "venta": 1200, "casa": "contadoconliqui"}"""));
+            dollar?.Invoke() ?? StubHandler.Json("""{"compra": 1180, "venta": 1200, "casa": "bolsa"}"""));
         var db = api.CreateDbContext();
         var logger = new CapturingLogger<InvestmentQuoteService>();
         return new Iol
@@ -160,7 +160,7 @@ public class IolQuoteTests(ApiFactory api)
         Assert.Equal("/api/v2/bCBA/Titulos/GGAL/Cotizacion", quote.Uri.AbsolutePath);
         Assert.Equal($"Bearer {Token}", quote.Authorization);
         Assert.Single(iol.DollarHandler.Requests);
-        Assert.Equal("/v1/dolares/contadoconliqui", iol.DollarHandler.Requests.Single().Uri.AbsolutePath);
+        Assert.Equal("/v1/dolares/bolsa", iol.DollarHandler.Requests.Single().Uri.AbsolutePath);
     }
 
     // ---- Input checks (nothing is sent to IOL) ----

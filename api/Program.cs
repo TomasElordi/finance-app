@@ -38,6 +38,7 @@ builder.Services.AddScoped<ICashflowEventService, CashflowEventService>();
 builder.Services.AddScoped<ISharedGroupService, SharedGroupService>();
 builder.Services.AddScoped<IInvestmentService, InvestmentService>();
 builder.Services.AddScoped<IInvestmentQuoteService, InvestmentQuoteService>();
+builder.Services.AddScoped<IInvestmentRateService, InvestmentRateService>();
 // Base URLs are overridable so the quote flow can be tested against a local stand-in.
 builder.Services.AddHttpClient(InvestmentQuoteService.IolClient, c =>
 {
@@ -48,6 +49,11 @@ builder.Services.AddHttpClient(InvestmentQuoteService.DollarClient, c =>
 {
     c.BaseAddress = new Uri((Environment.GetEnvironmentVariable("DOLAR_API_URL") ?? "https://dolarapi.com").TrimEnd('/') + "/");
     c.Timeout = TimeSpan.FromSeconds(8);
+});
+builder.Services.AddHttpClient(InvestmentRateService.HistoryClient, c =>
+{
+    c.BaseAddress = new Uri((Environment.GetEnvironmentVariable("DOLAR_HISTORY_API_URL") ?? "https://api.argentinadatos.com").TrimEnd('/') + "/");
+    c.Timeout = TimeSpan.FromSeconds(15);
 });
 builder.Services.AddScoped<IOAuthService, OAuthService>();
 builder.Services.AddScoped<ITokenRevocationService, TokenRevocationService>();
@@ -62,7 +68,8 @@ builder.Services.AddMcpServer()
     .WithTools<ReportTools>()
     .WithTools<BudgetTools>()
     .WithTools<CashflowTools>()
-    .WithTools<InvestmentTools>();
+    .WithTools<InvestmentTools>()
+    .WithTools<InvestmentRateTools>();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();

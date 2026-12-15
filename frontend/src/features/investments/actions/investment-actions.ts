@@ -69,6 +69,11 @@ export async function deleteHoldingAction(id: string) {
 }
 
 // Only a holding with quantity 0 can be archived; the API says so otherwise.
+// One-time: moves the history (PPC, income, chart) from CCL to the MEP of each date.
+export async function rebaseToMepAction() {
+  return send("/investments/rebase-mep", "POST");
+}
+
 export async function setHoldingArchivedAction(id: string, archived: boolean) {
   return archived
     ? send(() => apiPath`/investments/holdings/${id}/archive`, "POST")

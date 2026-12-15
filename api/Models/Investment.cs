@@ -15,8 +15,12 @@ public class InvestmentPortfolio
     public required Guid UserId { get; set; }
     public User User { get; set; } = null!;
     public required decimal TargetAmountUsd { get; set; }
-    // ARS per USD.
+    // ARS per USD: the MEP (dólar bolsa).
     public required decimal UsdRate { get; set; }
+    // Whether the history (trade rates, PPC, income, snapshots) is in MEP dollars. Portfolios
+    // from when the app used the CCL start false until the user recalculates them
+    // (InvestmentRateService.RebaseToMepAsync); new ones are MEP from the start.
+    public bool UsesMepRate { get; set; } = true;
     public required DateTime UpdatedAt { get; set; }
 }
 

@@ -6,6 +6,8 @@ public class InvestmentPortfolioDto
 {
     public required decimal TargetAmountUsd { get; set; }
     public required decimal UsdRate { get; set; }
+    // False while the history is still in CCL dollars and needs recalculating (rebase-mep).
+    public bool UsesMepRate { get; set; } = true;
     public required DateTime? UpdatedAt { get; set; }
     public required List<InvestmentGroupDto> Groups { get; set; }
     // Sum of every holding's target percent; it should be 100.
@@ -74,7 +76,7 @@ public class InvestmentHoldingDto
     public required DateTime PriceUpdatedAt { get; set; }
     // Movement since the previous price (see InvestmentHolding.PreviousPriceArs); all null
     // when there's none. The change in USD is what the app values in, so a rise in pesos can
-    // be a fall in dollars when the CCL rose more. PriceChangeUsd is over the current quantity.
+    // be a fall in dollars when the MEP rose more. PriceChangeUsd is over the current quantity.
     public decimal? PreviousPriceArs { get; set; }
     public decimal? PreviousPriceUsd { get; set; }
     public DateTime? PreviousPriceAt { get; set; }
@@ -264,7 +266,7 @@ public class QuoteDto
     public required string Ticker { get; set; }
     public required string Symbol { get; set; }
     public required decimal PriceArs { get; set; }
-    // Set when IOL quoted it in dollars: the price as quoted (PriceArs is it at the CCL).
+    // Set when IOL quoted it in dollars: the price as quoted (PriceArs is it at the MEP).
     public decimal? QuotedUsd { get; set; }
 }
 
@@ -273,4 +275,17 @@ public class QuoteMissDto
     public required string Ticker { get; set; }
     public required string Symbol { get; set; }
     public required string Reason { get; set; }
+}
+
+// What "Recalcular con dólar MEP" changed: how many records of each kind it converted.
+public class RebaseMepResultDto
+{
+    public required int TradesUpdated { get; set; }
+    // Initial positions only had a USD cost: they were scaled by CCL/MEP of their date.
+    public required int InitialPositionsUpdated { get; set; }
+    public required int IncomesUpdated { get; set; }
+    public required int SnapshotsUpdated { get; set; }
+    // Today's MEP, now the portfolio's rate.
+    public required decimal UsdRate { get; set; }
+    public required InvestmentPortfolioDto Portfolio { get; set; }
 }

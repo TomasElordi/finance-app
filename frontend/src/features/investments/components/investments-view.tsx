@@ -13,6 +13,7 @@ import InvestmentsSummary from "./investments-summary";
 import InvestmentsTable from "./investments-table";
 import PortfolioSheet from "./portfolio-sheet";
 import PricesSheet from "./prices-sheet";
+import RebaseMepBanner from "./rebase-mep-banner";
 
 export default function InvestmentsView({
   portfolio,
@@ -72,6 +73,7 @@ export default function InvestmentsView({
         </div>
       ) : (
         <>
+          {!portfolio.usesMepRate && <RebaseMepBanner />}
           <InvestmentsSummary portfolio={portfolio} currency={currency} convert={convert} />
           <InvestmentsHistoryChart history={history} currency={currency} />
           {targetOff && (
