@@ -71,6 +71,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // External price sources point nowhere unless a test sets up a stand-in.
         Environment.SetEnvironmentVariable("IOL_API_URL", "http://127.0.0.1:9");
         Environment.SetEnvironmentVariable("DOLAR_API_URL", "http://127.0.0.1:9");
+        Environment.SetEnvironmentVariable("DOLAR_HISTORY_API_URL", "http://127.0.0.1:9");
         _ = Server;
     }
 

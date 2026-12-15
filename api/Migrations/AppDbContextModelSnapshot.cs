@@ -662,6 +662,10 @@ namespace api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<bool>("UsesMepRate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("uses_mep_rate");
+
                     b.HasKey("Id")
                         .HasName("pk_investment_portfolios");
 

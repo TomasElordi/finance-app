@@ -786,6 +786,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
         return new InvestmentPortfolioDto
         {
             TargetAmountUsd = target,
+            UsesMepRate = portfolio?.UsesMepRate ?? true,
             UsdRate = rate,
             UpdatedAt = portfolio?.UpdatedAt,
             Groups = groupDtos,

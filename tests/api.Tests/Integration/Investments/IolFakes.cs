@@ -27,16 +27,20 @@ public sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMes
     public static HttpResponseMessage Status(HttpStatusCode status) => new(status) { Content = new StringContent("") };
 }
 
-// Named clients like Program.cs registers them, with the stubs underneath.
-public sealed class FakeHttpClientFactory(StubHandler iol, StubHandler dollar) : IHttpClientFactory
+// Named clients like Program.cs registers them, with the stubs underneath. Without a
+// `history` stub, the dollar history client fails like a provider that is down.
+public sealed class FakeHttpClientFactory(StubHandler iol, StubHandler dollar, StubHandler? history = null) : IHttpClientFactory
 {
     public static readonly Uri IolBase = new("https://iol.test/");
     public static readonly Uri DollarBase = new("https://dolar.test/");
+    public static readonly Uri HistoryBase = new("https://dolar-history.test/");
+    private static readonly StubHandler Down = new((_, _) => throw new HttpRequestException("down"));
 
     public HttpClient CreateClient(string name) => name switch
     {
         InvestmentQuoteService.IolClient => new HttpClient(iol, disposeHandler: false) { BaseAddress = IolBase },
         InvestmentQuoteService.DollarClient => new HttpClient(dollar, disposeHandler: false) { BaseAddress = DollarBase },
+        InvestmentRateService.HistoryClient => new HttpClient(history ?? Down, disposeHandler: false) { BaseAddress = HistoryBase },
         _ => throw new InvalidOperationException($"Unexpected client {name}"),
     };
 }

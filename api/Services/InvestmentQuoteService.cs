@@ -15,7 +15,7 @@ public interface IInvestmentQuoteService
 
 // "Traer cotizaciones": last prices from InvertirOnline (BYMA, or the US markets for what
 // only trades there) for the holdings with
-// AutoPrice, and the CCL (contado con liquidación) dollar from dolarapi.com. IOL only offers a password grant whose
+// AutoPrice, and the MEP (dólar bolsa) from dolarapi.com. IOL only offers a password grant whose
 // token can operate the whole account, so the credentials are used for this request alone:
 // nothing about them is stored, logged or returned.
 public class InvestmentQuoteService(
@@ -64,7 +64,7 @@ public class InvestmentQuoteService(
             }
         }));
 
-        var usdRate = await GetCclRateAsync();
+        var usdRate = await GetMepRateAsync();
         var portfolio = await investments.GetPortfolioAsync(userId);
         // Prices are stored in ARS; one quoted in dollars (BYMA's "D" species) is converted at
         // the same rate the portfolio is valued at, so its USD price comes out exactly as quoted.
@@ -262,13 +262,13 @@ public class InvestmentQuoteService(
         };
     }
 
-    // CCL (contado con liquidación) sell rate: the dollar the user values the portfolio at.
-    private async Task<decimal?> GetCclRateAsync()
+    // MEP (dólar bolsa) sell rate: the dollar the user values the portfolio at.
+    private async Task<decimal?> GetMepRateAsync()
     {
         try
         {
             var client = httpClientFactory.CreateClient(DollarClient);
-            using var json = JsonDocument.Parse(await client.GetStringAsync("v1/dolares/contadoconliqui"));
+            using var json = JsonDocument.Parse(await client.GetStringAsync("v1/dolares/bolsa"));
             return PositiveNumber(json.RootElement, "venta") is { } rate && rate >= InvestmentService.MinUsdRate ? rate : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)

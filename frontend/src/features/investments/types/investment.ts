@@ -63,6 +63,8 @@ export interface InvestmentGroup {
 export interface InvestmentPortfolio {
   targetAmountUsd: number;
   usdRate: number;
+  // False while the history is still in CCL dollars: offer to recalculate it with the MEP.
+  usesMepRate: boolean;
   updatedAt: string | null;
   groups: InvestmentGroup[];
   targetPercent: number;
@@ -155,7 +157,7 @@ export interface InvestmentActivity {
 }
 
 export interface QuotesResult {
-  // quotedUsd: the price as IOL quoted it when it's in dollars (priceArs is it at the CCL).
+  // quotedUsd: the price as IOL quoted it when it's in dollars (priceArs is it at the MEP).
   updated: { holdingId: string; ticker: string; symbol: string; priceArs: number; quotedUsd: number | null }[];
   notFound: { ticker: string; symbol: string; reason: string }[];
   usdRate: number | null;
@@ -170,6 +172,7 @@ export interface InvestmentPricesInput {
 export const EMPTY_PORTFOLIO: InvestmentPortfolio = {
   targetAmountUsd: 0,
   usdRate: 0,
+  usesMepRate: true,
   updatedAt: null,
   groups: [],
   targetPercent: 0,

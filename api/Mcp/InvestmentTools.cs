@@ -20,7 +20,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
         httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
 
     private const string MoneyNote =
-        "Prices are in ARS as quoted by the broker; every value, cost and gain is in USD at the portfolio's dollar rate (usdRate, ARS per USD). The average cost (PPC) is in USD, computed from the trades at each trade day's rate.";
+        "Prices are in ARS as quoted by the broker; every value, cost and gain is in USD at the portfolio's dollar rate (usdRate, ARS per USD: the MEP, dólar bolsa). The average cost (PPC) is in USD, computed from the trades at each trade day's rate.";
 
     [McpServerTool(Name = "get_portfolio", ReadOnly = true)]
     [Description($"""
@@ -53,7 +53,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
         """)]
     public Task<object> UpdateInvestmentPrices(
         [Description("Prices in ARS by ticker, e.g. {\"GLD\": 13000, \"AL30\": 84000}. Tickers must already exist in the portfolio.")] Dictionary<string, decimal> prices,
-        [Description("Today's dollar rate (ARS per USD). Omit to keep the current one.")] decimal? usdRate = null) =>
+        [Description("Today's MEP dollar rate (ARS per USD). Omit to keep the current one.")] decimal? usdRate = null) =>
         Run(async () =>
         {
             var userId = CurrentUserId;
@@ -78,7 +78,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
     [Description("Sets the amount the user plans to invest in USD (it is split among holdings by their target percent) and/or today's dollar rate. Omitted values are kept.")]
     public Task<object> SetPortfolio(
         [Description("Planned total to invest, in USD")] decimal? targetAmountUsd = null,
-        [Description("Today's dollar rate (ARS per USD)")] decimal? usdRate = null) =>
+        [Description("Today's MEP dollar rate (ARS per USD)")] decimal? usdRate = null) =>
         Run(async () =>
         {
             var userId = CurrentUserId;
@@ -147,7 +147,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
         [Description("Buy or Sell")] InvestmentTradeType type,
         [Description("Units bought or sold, greater than zero (bonds: per 100 nominal, as quoted)")] decimal quantity,
         [Description("Price per unit in ARS")] decimal priceArs,
-        [Description("Dollar rate of the trade day (ARS per USD). Required for past dates; defaults to the portfolio's current rate for today's trades.")] decimal? usdRate = null,
+        [Description("MEP dollar rate of the trade day (ARS per USD). Required for past dates; defaults to the portfolio's current rate for today's trades.")] decimal? usdRate = null,
         [Description("Commission and fees in ARS, added to the cost (or subtracted from the proceeds of a sell)")] decimal feeArs = 0,
         [Description("Trade date yyyy-MM-dd. Defaults to today.")] DateOnly? date = null) =>
         Run(async () =>
@@ -177,7 +177,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
         [Description("Coupon, Dividend or Amortization")] InvestmentIncomeType type,
         [Description("Amount received, greater than zero")] decimal amount,
         [Description("Currency of the amount: USD or ARS")] string currency = "USD",
-        [Description("Dollar rate of the payment day, required when currency is ARS")] decimal? usdRate = null,
+        [Description("MEP dollar rate of the payment day, required when currency is ARS")] decimal? usdRate = null,
         [Description("Payment date yyyy-MM-dd. Defaults to today.")] DateOnly? date = null) =>
         Run(async () =>
         {

@@ -8,7 +8,7 @@ namespace api.Controllers;
 [Authorize]
 [Route("api/investments")]
 public class InvestmentController(IInvestmentService investmentService,
-    IInvestmentQuoteService quoteService) : ApiControllerBase
+    IInvestmentQuoteService quoteService, IInvestmentRateService rateService) : ApiControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(ApiResponse<InvestmentPortfolioDto>), StatusCodes.Status200OK)]
@@ -107,6 +107,12 @@ public class InvestmentController(IInvestmentService investmentService,
     [ProducesResponseType(typeof(ApiResponse<InvestmentHoldingDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> DeleteIncome([FromRoute] Guid id) =>
         Ok(ApiResponse<InvestmentHoldingDto>.Ok(await investmentService.DeleteIncomeAsync(UserId, id)));
+
+    // One-time move of the history from CCL to MEP dollars (InvestmentRateService).
+    [HttpPost("rebase-mep")]
+    [ProducesResponseType(typeof(ApiResponse<RebaseMepResultDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RebaseToMep() =>
+        Ok(ApiResponse<RebaseMepResultDto>.Ok(await rateService.RebaseToMepAsync(UserId)));
 
     // The body carries the user's IOL credentials: used once for a token, never stored or logged.
     [HttpPost("quotes/iol")]
