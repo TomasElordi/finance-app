@@ -164,6 +164,12 @@ export interface QuotesResult {
   portfolio: InvestmentPortfolio;
 }
 
+// "Ajustar PPC al broker": the broker's PPC in USD per holding (quantity: the broker's, checked
+// against the app's when sent).
+export interface BrokerPpcInput {
+  items: { holdingId: string; averageCostUsd: number; quantity?: number }[];
+}
+
 export interface InvestmentPricesInput {
   usdRate: number;
   prices: { holdingId: string; priceArs: number }[];

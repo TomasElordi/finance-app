@@ -14,6 +14,7 @@ import {
   TradeInput,
   InvestmentHoldingInput,
   InvestmentPricesInput,
+  BrokerPpcInput,
 } from "../types/investment";
 
 export type InvestmentActionState = ActionState<Record<string, never>>;
@@ -46,6 +47,10 @@ export async function updatePortfolioAction(input: { targetAmountUsd: number; us
 
 export async function updatePricesAction(input: InvestmentPricesInput) {
   return send("/investments/prices", "PUT", input);
+}
+
+export async function setBrokerPpcAction(input: BrokerPpcInput) {
+  return send("/investments/broker-ppc", "PUT", input);
 }
 
 export async function saveGroupAction(input: InvestmentGroupInput, id?: string) {

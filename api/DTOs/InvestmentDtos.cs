@@ -289,3 +289,17 @@ public class RebaseMepResultDto
     public required decimal UsdRate { get; set; }
     public required InvestmentPortfolioDto Portfolio { get; set; }
 }
+
+// "Ajustar PPC al broker": the PPC (in USD) the broker shows for each holding.
+public class SetBrokerPpcRequestDto
+{
+    public required List<BrokerPpcDto> Items { get; set; }
+}
+
+public class BrokerPpcDto
+{
+    public required Guid HoldingId { get; set; }
+    public required decimal AverageCostUsd { get; set; }
+    // The quantity the broker shows; when given it must match the app's.
+    public decimal? Quantity { get; set; }
+}

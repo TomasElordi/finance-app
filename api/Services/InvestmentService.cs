@@ -393,6 +393,69 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
         return HoldingOf(await SaveAndSnapshotAsync(userId), income.HoldingId);
     }
 
+    // A broker's PPC more than this many times off the app's is almost surely a typo or a
+    // PPC in pesos: rejected instead of distorting the whole history.
+    internal const decimal MaxBrokerPpcFactor = 2m;
+
+    // Brings each holding's PPC to the one the broker shows, keeping the trades. Recalculate
+    // is linear in the buy prices: scaling every buy's USD price and fee by PPC_broker /
+    // PPC_app scales the final cost (and so the PPC) by exactly that, sells in between
+    // included. Each buy keeps its pesos, so its implied dollar becomes rate / factor. Sells
+    // aren't touched: their realized gain is booked against the new cost, as the broker does.
+    // The quantity, when given, must match the app's: otherwise the PPCs aren't comparable.
+    public async Task<InvestmentPortfolioDto> SetBrokerPpcAsync(Guid userId, SetBrokerPpcRequestDto request)
+    {
+        if (request.Items.Count == 0)
+            throw new ValidationException("Cargá el PPC de al menos una inversión.");
+        if (request.Items.Count > MaxHoldings)
+            throw new ValidationException($"Too many holdings (max {MaxHoldings}).");
+        if (request.Items.Select(i => i.HoldingId).Distinct().Count() != request.Items.Count)
+            throw new ValidationException("Each holding can appear only once.");
+        foreach (var item in request.Items)
+        {
+            if (item.AverageCostUsd <= 0)
+                throw new ValidationException("El PPC tiene que ser mayor a cero.");
+            Money.EnsureWithinLimit(item.AverageCostUsd, "El PPC");
+            if (item.Quantity is { } q)
+            {
+                if (q <= 0)
+                    throw new ValidationException("La cantidad tiene que ser mayor a cero.");
+                Money.EnsureWithinLimit(q, "La cantidad");
+            }
+        }
+
+        var ids = request.Items.Select(i => i.HoldingId).ToList();
+        var holdings = await db.InvestmentHoldings.Include(h => h.Trades)
+            .Where(h => h.UserId == userId && ids.Contains(h.Id))
+            .ToDictionaryAsync(h => h.Id);
+        if (holdings.Count != ids.Count)
+            throw new NotFoundException("One or more holdings were not found.");
+
+        foreach (var item in request.Items)
+        {
+            var holding = holdings[item.HoldingId];
+            EnsureNotArchived(holding);
+            if (holding.Quantity <= 0 || holding.AverageCostUsd <= 0)
+                throw new ValidationException($"{holding.Ticker} no tiene unidades con costo para ajustar.");
+            if (item.Quantity is { } q && q != holding.Quantity)
+                throw new ValidationException(
+                    $"{holding.Ticker}: en la app tenés {holding.Quantity:0.####} y en el broker {q:0.####}. Cargá la operación que falta antes de ajustar el PPC.");
+            var factor = item.AverageCostUsd / holding.AverageCostUsd;
+            if (factor > MaxBrokerPpcFactor || factor < 1 / MaxBrokerPpcFactor)
+                throw new ValidationException(
+                    $"{holding.Ticker}: el PPC del broker (US$ {item.AverageCostUsd:0.####}) es muy distinto al de la app (US$ {holding.AverageCostUsd:0.####}). ¿Está en pesos?");
+            foreach (var t in holding.Trades.Where(t => t.Type == InvestmentTradeType.Buy))
+            {
+                t.PriceUsd *= factor;
+                t.FeeUsd *= factor;
+                if (t.UsdRate is { } rate)
+                    t.UsdRate = rate / factor;
+            }
+            Recalculate(holding);
+        }
+        return await SaveAndSnapshotAsync(userId);
+    }
+
     private async Task<InvestmentHolding> LoadHoldingWithTradesAsync(Guid userId, Guid holdingId) =>
         await db.InvestmentHoldings.Include(h => h.Trades)
             .FirstOrDefaultAsync(h => h.Id == holdingId && h.UserId == userId)
