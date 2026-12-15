@@ -21,4 +21,5 @@ public interface IInvestmentService
     Task<InvestmentHoldingDto> DeleteTradeAsync(Guid userId, Guid tradeId);
     Task<InvestmentHoldingDto> AddIncomeAsync(Guid userId, InvestmentIncomeRequestDto request);
     Task<InvestmentHoldingDto> DeleteIncomeAsync(Guid userId, Guid incomeId);
+    Task<InvestmentPortfolioDto> SetBrokerPpcAsync(Guid userId, SetBrokerPpcRequestDto request);
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AlertTriangle, TrendingUp } from "lucide-react";
 import { InvestmentPortfolio, InvestmentSnapshot } from "../types/investment";
 import { DisplayCurrency, formatPercent, targetIsOff } from "../utils/format";
+import BrokerPpcSheet from "./broker-ppc-sheet";
 import ContributionSheet from "./contribution-sheet";
 import GroupSheet from "./group-sheet";
 import HoldingSheet from "./holding-sheet";
@@ -52,6 +53,7 @@ export default function InvestmentsView({
           <PortfolioSheet portfolio={portfolio} />
           <IolQuotesSheet portfolio={portfolio} />
           <PricesSheet portfolio={portfolio} />
+          <BrokerPpcSheet portfolio={portfolio} />
           <ContributionSheet portfolio={portfolio} />
           <GroupSheet />
           <HoldingSheet groups={portfolio.groups} usdRate={portfolio.usdRate} />

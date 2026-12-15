@@ -244,6 +244,40 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
         [Description("Income id from list_investment_activity")] Guid incomeId) =>
         Run(async () => (object)await service.DeleteIncomeAsync(CurrentUserId, incomeId));
 
+    public class BrokerPpcInput
+    {
+        [Description("Ticker as in get_portfolio, or the broker's symbol (marketSymbol), e.g. SPYD")]
+        public required string Ticker { get; set; }
+        [Description("PPC the broker shows, in USD")]
+        public required decimal AverageCostUsd { get; set; }
+        [Description("Quantity the broker shows; it must match the app's")]
+        public required decimal Quantity { get; set; }
+    }
+
+    [McpServerTool(Name = "set_broker_ppc", Idempotent = true)]
+    [Description($"""
+        Brings the PPC of one or more holdings to the one the user's broker shows (e.g. from a screenshot of IOL or Balanz), keeping the trades: every buy of the holding is rescaled so the PPC comes out as given; sells keep their price and their realized gain is booked against the new cost. The quantity must match the app's; if it doesn't, a trade is missing and has to be recorded first. Rejected when the broker's PPC is more than twice or less than half the app's (likely a PPC in pesos). The PPC must be in USD: for a species quoted in pesos, the broker's PPC is in ARS and has to be converted first.
+        Confirm the values with the user before calling it. Returns the updated portfolio.
+        {MoneyNote}
+        """)]
+    public Task<object> SetBrokerPpc(
+        [Description("One entry per holding")] List<BrokerPpcInput> items) =>
+        Run(async () =>
+        {
+            var userId = CurrentUserId;
+            var portfolio = await service.GetPortfolioAsync(userId);
+            var resolved = new List<BrokerPpcDto>();
+            foreach (var item in items)
+            {
+                var holding = FindHolding(portfolio, item.Ticker)
+                    ?? Holdings(portfolio).FirstOrDefault(h =>
+                        string.Equals(h.MarketSymbol, item.Ticker.Trim(), StringComparison.OrdinalIgnoreCase))
+                    ?? throw UnknownTicker(portfolio, item.Ticker);
+                resolved.Add(new BrokerPpcDto { HoldingId = holding.Id, AverageCostUsd = item.AverageCostUsd, Quantity = item.Quantity });
+            }
+            return (object)await service.SetBrokerPpcAsync(userId, new SetBrokerPpcRequestDto { Items = resolved });
+        });
+
     private static InvestmentHoldingDto? FindHolding(InvestmentPortfolioDto portfolio, string ticker) =>
         Holdings(portfolio).FirstOrDefault(h => h.Ticker.Equals(ticker.Trim(), StringComparison.OrdinalIgnoreCase));
 

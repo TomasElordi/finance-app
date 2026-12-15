@@ -37,6 +37,12 @@ public class InvestmentController(IInvestmentService investmentService,
     public async Task<IActionResult> UpdatePrices([FromBody] UpdateInvestmentPricesRequestDto request) =>
         Ok(ApiResponse<InvestmentPortfolioDto>.Ok(await investmentService.UpdatePricesAsync(UserId, request)));
 
+    // Brings each holding's PPC to the broker's, rescaling its buys (InvestmentService.SetBrokerPpcAsync).
+    [HttpPut("broker-ppc")]
+    [ProducesResponseType(typeof(ApiResponse<InvestmentPortfolioDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SetBrokerPpc([FromBody] SetBrokerPpcRequestDto request) =>
+        Ok(ApiResponse<InvestmentPortfolioDto>.Ok(await investmentService.SetBrokerPpcAsync(UserId, request)));
+
     [HttpPost("groups")]
     [ProducesResponseType(typeof(ApiResponse<InvestmentGroupDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateGroup([FromBody] InvestmentGroupRequestDto request) =>

@@ -24,6 +24,7 @@ import {
   saveGroupAction,
   saveHoldingAction,
   rebaseToMepAction,
+  setBrokerPpcAction,
   setHoldingArchivedAction,
   simulateContributionAction,
   updatePortfolioAction,
@@ -37,6 +38,7 @@ const ok = (data: unknown = {}) => ({ success: true, message: "", data });
 const group = { name: "Cedears", color: "blue" } as unknown as InvestmentGroupInput;
 const holding = { ticker: "AAPL" } as unknown as InvestmentHoldingInput;
 const prices = { prices: [] } as unknown as InvestmentPricesInput;
+const brokerPpc = { items: [{ holdingId: ID, averageCostUsd: 10.51, quantity: 145 }] };
 const trade = { quantity: 1, priceUsd: 10 } as unknown as TradeInput;
 const income = { amountUsd: 5 } as unknown as IncomeInput;
 
@@ -55,6 +57,7 @@ describe("mutations sent through send()", () => {
     ["saveHoldingAction (create)", () => saveHoldingAction(holding), "/investments/holdings", "POST", holding],
     ["saveHoldingAction (update)", () => saveHoldingAction(holding, ID), `/investments/holdings/${ID}`, "PUT", holding],
     ["deleteHoldingAction", () => deleteHoldingAction(ID), `/investments/holdings/${ID}`, "DELETE", undefined],
+    ["setBrokerPpcAction", () => setBrokerPpcAction(brokerPpc), "/investments/broker-ppc", "PUT", brokerPpc],
     ["rebaseToMepAction", () => rebaseToMepAction(), "/investments/rebase-mep", "POST", undefined],
     ["setHoldingArchivedAction (archive)", () => setHoldingArchivedAction(ID, true), `/investments/holdings/${ID}/archive`, "POST", undefined],
     ["setHoldingArchivedAction (unarchive)", () => setHoldingArchivedAction(ID, false), `/investments/holdings/${ID}/unarchive`, "POST", undefined],
