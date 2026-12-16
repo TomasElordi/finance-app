@@ -3,6 +3,8 @@
 -- Idempotente: se puede correr de nuevo sin romper nada.
 -- Correlo como el rol que crea las tablas (el que aplica las migraciones):
 -- "postgres" en Supabase. Los DEFAULT PRIVILEGES valen para las tablas que cree ese rol.
+-- En una base nueva, correlo antes de las migraciones (las policies son TO finance_app) y
+-- otra vez después, para los permisos de las tablas que crearon.
 --
 -- La contraseña NO va acá (el repo es público). Seteala aparte, por ejemplo con
 -- psql: \password finance_app
@@ -16,11 +18,11 @@ BEGIN
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO finance_app', current_database());
 END $$;
 
--- Supabase activa RLS en todas las tablas de public (event trigger ensure_rls) para
--- bloquear su API pública (anon/authenticated), sin policies. La API separa a los
--- usuarios filtrando por UserId, así que su rol saltea RLS.
--- Pendiente: reemplazarlo por policies por usuario (RLS de verdad).
-ALTER ROLE finance_app BYPASSRLS;
+-- RLS por usuario: las policies (migración AddRowLevelSecurityPolicies) le muestran a la
+-- API solo las filas del usuario que setea en app.user_id en cada conexión. Para eso el rol
+-- no puede saltear RLS.
+-- Volver atrás en una emergencia (al instante, sin deploy): ALTER ROLE finance_app BYPASSRLS;
+ALTER ROLE finance_app NOBYPASSRLS;
 
 -- Un request no puede quedar colgado más que el timeout del Lambda (30 s).
 ALTER ROLE finance_app SET statement_timeout = '20s';

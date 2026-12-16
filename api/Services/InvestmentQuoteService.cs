@@ -129,8 +129,9 @@ public class InvestmentQuoteService(
         var now = DateTime.UtcNow;
         db.IolLoginFailures.Add(new IolLoginFailure { Id = Guid.NewGuid(), UserId = userId, CreatedAt = now });
         await db.SaveChangesAsync();
-        // Old rows are useless; keep the table small.
-        await db.IolLoginFailures.Where(f => f.CreatedAt < now.AddDays(-1)).ExecuteDeleteAsync();
+        // Old rows are useless; keep the table small. Row level security limits this to the
+        // user's own rows: other users' old ones go when they next fail.
+        await db.IolLoginFailures.Where(f => f.UserId == userId && f.CreatedAt < now.AddDays(-1)).ExecuteDeleteAsync();
     }
 
     private async Task<string> GetIolTokenAsync(Guid userId, string username, string password)

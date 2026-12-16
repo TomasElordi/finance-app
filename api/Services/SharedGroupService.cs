@@ -65,43 +65,31 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
         return await BuildDetailAsync(userId, group.Id);
     }
 
+    // The user can't see the group before joining (row level security), so the lookup, the
+    // checks and the new membership run in the database, with the group's row locked:
+    // shared_group_join (migration AddRowLevelSecurityPolicies), always for the connection's
+    // user. Here its result becomes the same errors as before.
     public async Task<SharedGroupDetailDto> JoinGroupAsync(Guid userId, JoinSharedGroupRequestDto request)
     {
         var code = (request.Code ?? "").Trim().ToUpperInvariant();
         // An expired code is indistinguishable from one that never existed.
         const string invalidCode = "El código de invitación no es válido o venció.";
-        var now = DateTime.UtcNow;
-        var groupId = await db.SharedGroups
-            .Where(g => g.InviteCode == code && g.InviteCodeExpiresAt > now)
-            .Select(g => (Guid?)g.Id)
-            .FirstOrDefaultAsync()
-            ?? throw new NotFoundException(invalidCode);
+        if (code.Length is 0 or > 16)
+            throw new NotFoundException(invalidCode);
 
-        return await InGroupLockAsync(groupId, GroupLock.Exclusive, async () =>
+        var outcome = await db.Database
+            .SqlQuery<JoinOutcome>($"SELECT result, joined_group_id AS group_id FROM shared_group_join({code}, {MaxMembers})")
+            .SingleAsync();
+
+        return outcome.Result switch
         {
-            // Read again under the lock: the code may have been rotated (a member was removed)
-            // and the member count may have changed since the lookup.
-            var group = await db.SharedGroups
-                .Include(g => g.Members)
-                .FirstOrDefaultAsync(g => g.Id == groupId && g.InviteCode == code && g.InviteCodeExpiresAt > now)
-                ?? throw new NotFoundException(invalidCode);
-
-            if (group.Members.Any(m => m.UserId == userId))
-                return await BuildDetailAsync(userId, group.Id);
-            if (group.Members.Count >= MaxMembers)
-                throw new ValidationException($"Un grupo no puede tener más de {MaxMembers} miembros.");
-
-            db.SharedGroupMembers.Add(new SharedGroupMember
-            {
-                Id = Guid.NewGuid(),
-                GroupId = group.Id,
-                UserId = userId,
-                JoinedAt = DateTime.UtcNow
-            });
-            await db.SaveChangesAsync();
-            return await BuildDetailAsync(userId, group.Id);
-        }, invalidCode);
+            "joined" or "member" when outcome.GroupId is { } groupId => await BuildDetailAsync(userId, groupId),
+            "full" => throw new ValidationException($"Un grupo no puede tener más de {MaxMembers} miembros."),
+            _ => throw new NotFoundException(invalidCode)
+        };
     }
+
+    private sealed record JoinOutcome(string Result, Guid? GroupId);
 
     public async Task<SharedGroupDetailDto> GetGroupAsync(Guid userId, Guid groupId)
     {
@@ -654,7 +642,11 @@ public class SharedGroupService(AppDbContext db) : ISharedGroupService
         while (true)
         {
             var code = RandomNumberGenerator.GetString(InviteAlphabet, InviteCodeLength);
-            if (!await db.SharedGroups.AnyAsync(g => g.InviteCode == code))
+            // Codes are unique across every group, most of which this user can't see.
+            var taken = await db.Database
+                .SqlQuery<bool>($"SELECT shared_group_invite_code_exists({code}) AS \"Value\"")
+                .SingleAsync();
+            if (!taken)
                 return code;
         }
     }
