@@ -61,12 +61,13 @@ namespace api.Migrations
                                 qty := qty - t.quantity;
                             END IF;
                         END LOOP;
+                        -- Rounded: numeric keeps every decimal, more than a .NET decimal holds.
                         UPDATE investment_holdings
                         SET quantity = qty,
-                            average_cost_usd = CASE WHEN qty > 0 THEN cost / qty ELSE 0 END,
-                            realized_gain_usd = realized,
-                            invested_usd = invested,
-                            fees_usd = fees
+                            average_cost_usd = round(CASE WHEN qty > 0 THEN cost / qty ELSE 0 END, 16),
+                            realized_gain_usd = round(realized, 16),
+                            invested_usd = round(invested, 16),
+                            fees_usd = round(fees, 16)
                         WHERE id = h.id;
                     END LOOP;
                 END $$;
