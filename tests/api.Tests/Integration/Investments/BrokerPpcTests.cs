@@ -83,18 +83,23 @@ public class BrokerPpcTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task SetBrokerPpc_WithFees_ScalesThemToo()
+    public async Task SetBrokerPpc_WithFees_KeepsThem()
     {
         var user = await api.CreateUserAsync();
         var (_, holding) = await user.CreateGroupAndHoldingAsync(usdRate: 1000);
-        await user.TradeAsync(holding.Id, "Buy", 10, 1000, feeArs: 1000, date: D1); // cost 11, PPC 1.1
+        await user.TradeAsync(holding.Id, "Buy", 10, 1000, feeArs: 1000, date: D1); // PPC 1, fees 1
 
-        var response = await PutAsync(user, new { holdingId = holding.Id, averageCostUsd = 1.21m });
+        var response = await PutAsync(user, new { holdingId = holding.Id, averageCostUsd = 1.1m });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(1.21m, (await HoldingAsync(user)).AverageCostUsd);
+        var updated = await HoldingAsync(user);
+        Assert.Equal(1.1m, updated.AverageCostUsd);
+        Assert.Equal(1m, updated.FeesUsd);
+        Assert.Equal(12m, updated.InvestedUsd); // 11 + the fee
         await using var db = api.CreateDbContext();
-        Assert.Equal(1.1m, (await db.InvestmentTrades.SingleAsync(t => t.HoldingId == holding.Id)).FeeUsd);
+        var trade = await db.InvestmentTrades.SingleAsync(t => t.HoldingId == holding.Id);
+        Assert.Equal(1m, trade.FeeUsd);
+        Assert.Equal(1000m, trade.FeeArs);
     }
 
     [Fact]

@@ -23,8 +23,9 @@ public class TradeTests(ApiFactory api)
             date: TodayAr.AddDays(-10));
 
         Assert.Equal(4m, updated.Quantity);
-        Assert.Equal(8.1m, updated.AverageCostUsd); // (4 × 8 + 0.4) / 4
+        Assert.Equal(8m, updated.AverageCostUsd); // the fee isn't part of the PPC
         Assert.Equal(32.4m, updated.InvestedUsd);
+        Assert.Equal(0.4m, updated.FeesUsd);
         var trade = Assert.Single((await user.GetActivityAsync(holding.Id)).Trades);
         Assert.Equal(TodayAr.AddDays(-10), trade.Date);
         Assert.Equal(InvestmentTradeType.Buy, trade.Type);
@@ -34,6 +35,34 @@ public class TradeTests(ApiFactory api)
         Assert.Equal(0.4m, trade.FeeUsd);
         Assert.Equal(holding.Ticker, trade.Ticker);
         Assert.False(trade.IsInitial);
+    }
+
+    // The fees leave the PPC and the gains alone and come off the total return, which ends up
+    // the same as when they were part of the PPC: 10 unrealized + 10 realized - 1.5 = 18.5.
+    [Fact]
+    public async Task Fees_AreSubtractedFromTheTotalReturnOnly()
+    {
+        var user = await api.CreateUserAsync();
+        var (_, holding) = await user.CreateGroupAndHoldingAsync(usdRate: 1000, priceArs: 12_000);
+        await user.TradeAsync(holding.Id, "Buy", 10, 10_000, feeArs: 1000, date: TodayAr.AddDays(-10));
+
+        var updated = await user.TradeAsync(holding.Id, "Sell", 5, 12_000, feeArs: 500, date: TodayAr.AddDays(-5));
+
+        Assert.Equal(10m, updated.AverageCostUsd);
+        Assert.Equal(50m, updated.CostUsd);
+        Assert.Equal(10m, updated.GainUsd); // 60 - 50
+        Assert.Equal(10m, updated.RealizedGainUsd); // 5 × 12 - 5 × 10
+        Assert.Equal(1.5m, updated.FeesUsd);
+        Assert.Equal(101m, updated.InvestedUsd);
+        Assert.Equal(18.5m, updated.TotalReturnUsd);
+        var portfolio = await user.GetPortfolioAsync();
+        Assert.Equal(1.5m, portfolio.FeesUsd);
+        Assert.Equal(1.5m, portfolio.Groups.Single().FeesUsd);
+        Assert.Equal(18.5m, portfolio.TotalReturnUsd);
+        await using var db = api.CreateDbContext();
+        var snapshot = await db.InvestmentSnapshots.SingleAsync(x => x.UserId == user.Id && x.Date == TodayAr);
+        Assert.Equal(1.5m, snapshot.FeesUsd);
+        Assert.Equal(50m, snapshot.CostUsd);
     }
 
     [Fact]

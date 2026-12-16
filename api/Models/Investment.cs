@@ -5,7 +5,8 @@ using api.Models.Enums;
 // Investments are a standalone tool: they keep their own records and never generate entries.
 // Prices are loaded in ARS (as quoted by the broker) and shown in USD using the portfolio's
 // dollar rate; the average cost (PPC) is stored already converted to USD at the rate of the
-// purchase day, so gains in USD aren't distorted by devaluation.
+// purchase day, so gains in USD aren't distorted by devaluation. Like the broker's, the PPC
+// leaves out the trading costs (commission, market fees, VAT): those add up apart, in FeesUsd.
 
 // One per user: the planned total to invest and the current dollar rate.
 public class InvestmentPortfolio
@@ -75,10 +76,13 @@ public class InvestmentHolding
     // replay the whole history. Never set directly.
     public required decimal Quantity { get; set; }
     public required decimal AverageCostUsd { get; set; }
-    // Gains of what was sold: proceeds minus the average cost of the units sold.
+    // Gains of what was sold, before costs: proceeds minus the average cost of the units sold.
     public decimal RealizedGainUsd { get; set; }
     // Everything ever paid for buys, fees included.
     public decimal InvestedUsd { get; set; }
+    // Trading costs (commission, market fees, VAT) of every buy and sell. Left out of the PPC
+    // and the realized gain, as the broker does, and subtracted from the total return.
+    public decimal FeesUsd { get; set; }
 
     public List<InvestmentTrade> Trades { get; set; } = [];
     public List<InvestmentIncome> Incomes { get; set; } = [];
@@ -99,6 +103,7 @@ public class InvestmentTrade
     public decimal? PriceArs { get; set; }
     public decimal? UsdRate { get; set; }
     public required decimal PriceUsd { get; set; }
+    // Everything the broker charged on top of quantity × price: commission, market fees, VAT.
     public decimal FeeArs { get; set; }
     public decimal FeeUsd { get; set; }
     // The position the holding had before trades existed (quantity and PPC as loaded by hand).
@@ -141,6 +146,9 @@ public class InvestmentSnapshot
     public decimal RealizedGainUsd { get; set; }
     public decimal IncomeUsd { get; set; }
     public decimal InvestedUsd { get; set; }
+    // Trading costs paid up to that day. Snapshots taken while the costs were part of the PPC
+    // have it at zero: their cost and realized gain already include them.
+    public decimal FeesUsd { get; set; }
     public List<InvestmentSnapshotGroup> Groups { get; set; } = [];
 }
 

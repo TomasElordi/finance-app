@@ -13,6 +13,7 @@ import {
 import { InvestmentSnapshot } from "../types/investment";
 import { DisplayCurrency, formatMoney, formatPercent, gainClass, GROUP_COLORS } from "../utils/format";
 import { niceScale } from "../utils/chart-scale";
+import { snapshotTotalReturn as totalReturn } from "../utils/total-return";
 
 type Range = "3M" | "6M" | "1A" | "ALL";
 type Mode = "return" | "value" | "groups";
@@ -53,11 +54,6 @@ function cutoff(months: number) {
   return d.toISOString().slice(0, 10);
 }
 
-// Same as the "Rendimiento total" card: price gain + realized gains + income. The extra
-// fields may be missing in data cached before they existed, hence the fallbacks.
-function totalReturn(s: InvestmentSnapshot) {
-  return s.valueUsd - s.costUsd + (s.realizedGainUsd ?? 0) + (s.incomeUsd ?? 0);
-}
 
 // Older snapshots don't know the total invested; their cost is the best estimate.
 function invested(s: InvestmentSnapshot) {

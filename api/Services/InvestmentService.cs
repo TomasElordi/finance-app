@@ -398,9 +398,10 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
     internal const decimal MaxBrokerPpcFactor = 2m;
 
     // Brings each holding's PPC to the one the broker shows, keeping the trades. Recalculate
-    // is linear in the buy prices: scaling every buy's USD price and fee by PPC_broker /
-    // PPC_app scales the final cost (and so the PPC) by exactly that, sells in between
-    // included. Each buy keeps its pesos, so its implied dollar becomes rate / factor. Sells
+    // is linear in the buy prices: scaling every buy's USD price by PPC_broker / PPC_app
+    // scales the final cost (and so the PPC) by exactly that, sells in between included. The
+    // PPC leaves the fees out on both sides, so they keep their value. Each buy keeps its
+    // pesos, so its implied dollar becomes rate / factor (fees stay at the day's rate). Sells
     // aren't touched: their realized gain is booked against the new cost, as the broker does.
     // The quantity, when given, must match the app's: otherwise the PPCs aren't comparable.
     public async Task<InvestmentPortfolioDto> SetBrokerPpcAsync(Guid userId, SetBrokerPpcRequestDto request)
@@ -447,7 +448,6 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
             foreach (var t in holding.Trades.Where(t => t.Type == InvestmentTradeType.Buy))
             {
                 t.PriceUsd *= factor;
-                t.FeeUsd *= factor;
                 if (t.UsdRate is { } rate)
                     t.UsdRate = rate / factor;
             }
@@ -504,21 +504,23 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
         };
     }
 
-    // Replays the trades in order: buys add to the quantity and to the cost (fees included,
-    // so the PPC is a weighted average in USD); sells take units out at the current PPC and
-    // book the difference with what they fetched (net of fees) as realized gain. A sell for
-    // more than what was held at that date is rejected.
+    // Replays the trades in order: buys add to the quantity and to the cost (so the PPC is a
+    // weighted average in USD); sells take units out at the current PPC and book the difference
+    // with what they fetched as realized gain. Like the broker, neither the PPC nor the realized
+    // gain counts the fees: those add up apart in FeesUsd. What was invested does include them.
+    // A sell for more than what was held at that date is rejected.
     internal static void Recalculate(InvestmentHolding holding)
     {
-        decimal quantity = 0, cost = 0, realized = 0, invested = 0;
+        decimal quantity = 0, cost = 0, realized = 0, invested = 0, fees = 0;
         foreach (var t in holding.Trades.OrderBy(t => t.Date).ThenBy(t => t.CreatedAt))
         {
+            fees += t.FeeUsd;
             if (t.Type == InvestmentTradeType.Buy)
             {
-                var spent = t.Quantity * t.PriceUsd + t.FeeUsd;
+                var price = t.Quantity * t.PriceUsd;
                 quantity += t.Quantity;
-                cost += spent;
-                invested += spent;
+                cost += price;
+                invested += price + t.FeeUsd;
             }
             else
             {
@@ -526,7 +528,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
                     throw new ValidationException(
                         $"On {t.Date:dd/MM/yyyy} you'd be selling {t.Quantity} {holding.Ticker} but only held {quantity} at that point.");
                 var basis = cost / quantity * t.Quantity;
-                realized += t.Quantity * t.PriceUsd - t.FeeUsd - basis;
+                realized += t.Quantity * t.PriceUsd - basis;
                 cost -= basis;
                 quantity -= t.Quantity;
             }
@@ -535,6 +537,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
         holding.AverageCostUsd = quantity > 0 ? cost / quantity : 0;
         holding.RealizedGainUsd = realized;
         holding.InvestedUsd = invested;
+        holding.FeesUsd = fees;
     }
 
     private static string? NormalizeSymbol(string? symbol)
@@ -702,6 +705,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
         snapshot.RealizedGainUsd = portfolio.RealizedGainUsd;
         snapshot.IncomeUsd = portfolio.IncomeUsd;
         snapshot.InvestedUsd = portfolio.InvestedUsd;
+        snapshot.FeesUsd = portfolio.FeesUsd;
         db.InvestmentSnapshotGroups.AddRange(portfolio.Groups.Select(g => new InvestmentSnapshotGroup
         {
             Id = Guid.NewGuid(),
@@ -733,6 +737,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
                 RealizedGainUsd = x.RealizedGainUsd,
                 IncomeUsd = x.IncomeUsd,
                 InvestedUsd = x.InvestedUsd,
+                FeesUsd = x.FeesUsd,
                 Groups = x.Groups
                     .OrderBy(g => g.Name)
                     .Select(g => new InvestmentSnapshotGroupDto
@@ -769,7 +774,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
                     var value = h.Quantity * priceUsd;
                     var cost = h.Quantity * h.AverageCostUsd;
                     var collected = income.GetValueOrDefault(h.Id);
-                    var total = value - cost + h.RealizedGainUsd + collected;
+                    var total = value - cost + h.RealizedGainUsd - h.FeesUsd + collected;
                     decimal? prevUsd = h.PreviousPriceArs is { } pa && h.PreviousUsdRate is > 0
                         ? pa / h.PreviousUsdRate.Value : null;
                     decimal? Change(decimal now, decimal? before) =>
@@ -806,6 +811,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
                         RealizedGainUsd = h.RealizedGainUsd,
                         IncomeUsd = collected,
                         InvestedUsd = h.InvestedUsd,
+                        FeesUsd = h.FeesUsd,
                         TotalReturnUsd = total,
                         TotalReturnPercent = GainPct(total, h.InvestedUsd),
                     };
@@ -835,6 +841,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
                 RealizedGainUsd = holdings.Sum(h => h.RealizedGainUsd),
                 IncomeUsd = holdings.Sum(h => h.IncomeUsd),
                 InvestedUsd = gInvested,
+                FeesUsd = holdings.Sum(h => h.FeesUsd),
                 TotalReturnUsd = gTotal,
                 TotalReturnPercent = GainPct(gTotal, gInvested),
                 PriceChangeUsd = gChange,
@@ -861,6 +868,7 @@ public class InvestmentService(AppDbContext db, TimeProvider clock) : IInvestmen
             RealizedGainUsd = groupDtos.Sum(g => g.RealizedGainUsd),
             IncomeUsd = groupDtos.Sum(g => g.IncomeUsd),
             InvestedUsd = invested,
+            FeesUsd = groupDtos.Sum(g => g.FeesUsd),
             TotalReturnUsd = totalReturn,
             TotalReturnPercent = GainPct(totalReturn, invested),
             PriceChangeUsd = change,

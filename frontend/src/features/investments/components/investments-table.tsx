@@ -62,7 +62,7 @@ export default function InvestmentsTable({ portfolio, currency, convert }: Inves
               <th className={`${th} text-right`}>% real</th>
               <th className={`${th} text-right`}>% ganado</th>
               <th className={`${th} text-right`}>Ganado</th>
-              <th className={`${th} text-right`} title="Ganancia por precio + ventas + cobros">
+              <th className={`${th} text-right`} title="Ganancia por precio + ventas + cobros − comisiones e impuestos">
                 Rend. total
               </th>
               <th className="w-28 px-3 py-2" />
@@ -144,7 +144,7 @@ function ArchivedHoldings({
               <th className={th}>Grupo</th>
               <th className={`${th} text-right`}>Ganancia realizada</th>
               <th className={`${th} text-right`}>Cobrado</th>
-              <th className={`${th} text-right`} title="Ganancia por precio + ventas + cobros">
+              <th className={`${th} text-right`} title="Ganancia por precio + ventas + cobros − comisiones e impuestos">
                 Rend. total
               </th>
               <th className="w-28 px-3 py-2" />

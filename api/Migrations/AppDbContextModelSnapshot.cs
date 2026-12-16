@@ -520,6 +520,10 @@ namespace api.Migrations
                         .HasColumnType("numeric")
                         .HasColumnName("average_cost_usd");
 
+                    b.Property<decimal>("FeesUsd")
+                        .HasColumnType("numeric")
+                        .HasColumnName("fees_usd");
+
                     b.Property<Guid>("GroupId")
                         .HasColumnType("uuid")
                         .HasColumnName("group_id");
@@ -690,6 +694,10 @@ namespace api.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date")
                         .HasColumnName("date");
+
+                    b.Property<decimal>("FeesUsd")
+                        .HasColumnType("numeric")
+                        .HasColumnName("fees_usd");
 
                     b.Property<decimal>("IncomeUsd")
                         .HasColumnType("numeric")

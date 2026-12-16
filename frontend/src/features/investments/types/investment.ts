@@ -33,6 +33,9 @@ export interface InvestmentHolding {
   realizedGainUsd: number;
   incomeUsd: number;
   investedUsd: number;
+  // Commission, market fees and VAT of every buy and sell. Left out of the PPC, the cost and
+  // the gains (like the broker); subtracted from the total return.
+  feesUsd: number;
   totalReturnUsd: number;
   totalReturnPercent: number;
 }
@@ -54,6 +57,9 @@ export interface InvestmentGroup {
   realizedGainUsd: number;
   incomeUsd: number;
   investedUsd: number;
+  // Commission, market fees and VAT of every buy and sell. Left out of the PPC, the cost and
+  // the gains (like the broker); subtracted from the total return.
+  feesUsd: number;
   totalReturnUsd: number;
   totalReturnPercent: number;
   priceChangeUsd: number | null;
@@ -75,6 +81,9 @@ export interface InvestmentPortfolio {
   realizedGainUsd: number;
   incomeUsd: number;
   investedUsd: number;
+  // Commission, market fees and VAT of every buy and sell. Left out of the PPC, the cost and
+  // the gains (like the broker); subtracted from the total return.
+  feesUsd: number;
   totalReturnUsd: number;
   totalReturnPercent: number;
   priceChangeUsd: number | null;
@@ -189,6 +198,7 @@ export const EMPTY_PORTFOLIO: InvestmentPortfolio = {
   realizedGainUsd: 0,
   incomeUsd: 0,
   investedUsd: 0,
+  feesUsd: 0,
   totalReturnUsd: 0,
   totalReturnPercent: 0,
   priceChangeUsd: null,
@@ -204,6 +214,8 @@ export interface InvestmentSnapshot {
   realizedGainUsd: number;
   incomeUsd: number;
   investedUsd: number;
+  // Zero on snapshots from when the fees were part of the cost.
+  feesUsd: number;
   groups: { name: string; color: GroupColor; valueUsd: number; costUsd: number }[];
 }
 
