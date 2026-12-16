@@ -61,7 +61,7 @@ export default function BrokerPpcSheet({ portfolio }: { portfolio: InvestmentPor
           <SheetTitle>Ajustar PPC al del broker</SheetTitle>
           <SheetDescription>
             Cargá el PPC en dólares que muestra tu broker. Se ajustan las compras de cada inversión para
-            que el PPC quede igual; las ventas no cambian. La cantidad tiene que coincidir con la del broker.
+            que el PPC quede igual; las ventas y las comisiones no cambian. La cantidad tiene que coincidir con la del broker.
             Dejá vacías las que no quieras cambiar.
           </SheetDescription>
         </SheetHeader>

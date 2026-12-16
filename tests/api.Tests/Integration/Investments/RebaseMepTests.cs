@@ -157,11 +157,12 @@ public class RebaseMepTests(ApiFactory api)
         Assert.Null(initial.UsdRate);
         Assert.Equal(10.8m, initial.PriceUsd);
 
-        // PPC: (5 × 10.8 + 10 × 20 + 0.4 + 10 × 20) / 25.
+        // PPC: (5 × 10.8 + 10 × 20 + 10 × 20) / 25; the 0.4 fee goes apart.
         var holding = await check.InvestmentHoldings.SingleAsync(h => h.Id == a.HoldingId);
         Assert.Equal(25m, holding.Quantity);
-        Assert.Equal(18.176m, holding.AverageCostUsd);
+        Assert.Equal(18.16m, holding.AverageCostUsd);
         Assert.Equal(454.4m, holding.InvestedUsd);
+        Assert.Equal(0.4m, holding.FeesUsd);
         Assert.Equal(1300m, holding.PreviousUsdRate);
 
         var arsIncome = await check.InvestmentIncomes.SingleAsync(i => i.Id == a.ArsIncomeId);
@@ -329,7 +330,7 @@ public class RebaseMepTests(ApiFactory api)
         var result = await response.ReadData<RebaseMepResultDto>();
         Assert.Equal(2, result.TradesUpdated);
         Assert.True(result.Portfolio.UsesMepRate);
-        Assert.Equal(18.176m, result.Portfolio.Groups.Single().Holdings.Single().AverageCostUsd);
+        Assert.Equal(18.16m, result.Portfolio.Groups.Single().Holdings.Single().AverageCostUsd);
 
         var again = await host.Client.PostAsync($"{Base}/rebase-mep", null);
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);

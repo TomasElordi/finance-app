@@ -86,7 +86,8 @@ export default function HoldingSheet({ groups, usdRate, holding }: HoldingSheetP
   const buyRate = Number(draft.buyUsdRate || 0);
   const buyFee = Number(draft.buyFeeArs || 0);
   const hasBuy = !isEdit && buyQuantity > 0;
-  const buyPpcUsd = hasBuy && buyRate > 0 ? (buyQuantity * buyPriceArs + buyFee) / buyQuantity / buyRate : NaN;
+  // Like the broker's, the PPC leaves the fee out.
+  const buyPpcUsd = hasBuy && buyRate > 0 ? buyPriceArs / buyRate : NaN;
 
   function handleSave() {
     const targetPercent = Number(draft.targetPercent || 0);
@@ -288,7 +289,7 @@ export default function HoldingSheet({ groups, usdRate, holding }: HoldingSheetP
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="buy-fee">Comisión (ARS)</FieldLabel>
+                  <FieldLabel htmlFor="buy-fee">Comisión e impuestos (ARS)</FieldLabel>
                   <Input
                     id="buy-fee"
                     type="number"
@@ -301,7 +302,7 @@ export default function HoldingSheet({ groups, usdRate, holding }: HoldingSheetP
                 </Field>
               </div>
               {Number.isFinite(buyPpcUsd) && (
-                <FieldDescription>{`PPC resultante: ${formatMoney(buyPpcUsd, "USD")} (comisión incluida)`}</FieldDescription>
+                <FieldDescription>{`PPC resultante: ${formatMoney(buyPpcUsd, "USD")} (sin comisiones, como el broker)`}</FieldDescription>
               )}
             </div>
           )}

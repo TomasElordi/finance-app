@@ -5,8 +5,8 @@ using api.Services;
 
 namespace api.Tests;
 
-// Quantity, PPC (USD, fees included), realized gain and total invested are replayed from the
-// trades by InvestmentService.Recalculate.
+// Quantity, PPC (USD, without fees, like the broker), realized gain, total invested (fees
+// included) and fees are replayed from the trades by InvestmentService.Recalculate.
 public class RecalculateTests
 {
     private static readonly DateTime T0 = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -68,14 +68,30 @@ public class RecalculateTests
     }
 
     [Fact]
-    public void Buy_FeeIsAddedToCost()
+    public void Buy_FeeIsLeftOutOfThePpcButCountsAsInvested()
     {
-        // 10 × 12000 ARS at 1600 = 75 USD, plus a 1600 ARS fee = 1 USD -> PPC 7.6
+        // 10 × 12000 ARS at 1600 = 75 USD -> PPC 7.5; the 1600 ARS fee = 1 USD goes apart
         var h = Holding(Buy("2026-01-10", 10, 12000, 1600, feeArs: 1600));
         InvestmentService.Recalculate(h);
         Assert.Equal(10, h.Quantity);
-        AssertClose(7.6m, h.AverageCostUsd);
+        AssertClose(7.5m, h.AverageCostUsd);
         AssertClose(76m, h.InvestedUsd);
+        AssertClose(1m, h.FeesUsd);
+    }
+
+    [Fact]
+    public void FeesOfBuysAndSells_AddUp()
+    {
+        // 1 + 0.5 + 2 USD
+        var h = Holding(
+            Buy("2026-01-10", 10, 16000, 1600, feeArs: 1600),
+            Buy("2026-02-10", 10, 20000, 2000, feeArs: 1000),
+            Sell("2026-03-01", 5, 30000, 2000, feeArs: 4000));
+        InvestmentService.Recalculate(h);
+        AssertClose(3.5m, h.FeesUsd);
+        AssertClose(10m, h.AverageCostUsd);
+        AssertClose(25m, h.RealizedGainUsd); // 5 × 15 - 5 × 10, before the fee
+        AssertClose(201.5m, h.InvestedUsd);
     }
 
     [Fact]
@@ -94,15 +110,16 @@ public class RecalculateTests
     [Fact]
     public void PartialSell_KeepsPpcAndBooksRealizedGain()
     {
-        // PPC 10; sell 4 @ 15 USD with a 2 USD fee -> 60 - 2 - 40 = 18
+        // PPC 10; sell 4 @ 15 USD -> 60 - 40 = 20; the 2 USD fee goes apart
         var h = Holding(
             Buy("2026-01-10", 10, 16000, 1600),
             Sell("2026-03-01", 4, 30000, 2000, feeArs: 4000));
         InvestmentService.Recalculate(h);
         Assert.Equal(6, h.Quantity);
         AssertClose(10m, h.AverageCostUsd);
-        AssertClose(18m, h.RealizedGainUsd);
+        AssertClose(20m, h.RealizedGainUsd);
         AssertClose(100m, h.InvestedUsd);
+        AssertClose(2m, h.FeesUsd);
     }
 
     [Fact]

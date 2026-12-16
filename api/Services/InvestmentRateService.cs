@@ -95,6 +95,7 @@ public class InvestmentRateService(
             s.RealizedGainUsd *= factor;
             s.IncomeUsd *= factor;
             s.InvestedUsd *= factor;
+            s.FeesUsd *= factor;
             foreach (var g in s.Groups)
             {
                 g.ValueUsd *= factor;

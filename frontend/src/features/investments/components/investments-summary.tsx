@@ -17,7 +17,7 @@ export default function InvestmentsSummary({ portfolio, currency, convert }: Inv
         {`Objetivo ${formatMoney(convert(portfolio.targetAmountUsd), currency)}`}
       </Tile>
       <Tile label="Costo" value={formatMoney(convert(portfolio.costUsd), currency)}>
-        A precio promedio de compra
+        A precio promedio de compra, sin comisiones
       </Tile>
       <Tile
         label="Rendimiento total"
@@ -28,7 +28,7 @@ export default function InvestmentsSummary({ portfolio, currency, convert }: Inv
           <span className={gainClass(portfolio.totalReturnUsd)}>
             {`${formatPercent(portfolio.totalReturnPercent)} sobre lo invertido`}
           </span>
-          <span>{`Precio ${formatMoney(convert(portfolio.gainUsd), currency)} · Ventas ${formatMoney(convert(portfolio.realizedGainUsd), currency)} · Cobros ${formatMoney(convert(portfolio.incomeUsd), currency)}`}</span>
+          <span>{`Precio ${formatMoney(convert(portfolio.gainUsd), currency)} · Ventas ${formatMoney(convert(portfolio.realizedGainUsd), currency)} · Cobros ${formatMoney(convert(portfolio.incomeUsd), currency)} · Costos ${formatMoney(convert(-portfolio.feesUsd), currency)}`}</span>
         </span>
       </Tile>
       <Tile

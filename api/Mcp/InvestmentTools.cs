@@ -20,11 +20,11 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
         httpContextAccessor.HttpContext?.User.GetUserId() ?? throw new UnauthorizedAccessException();
 
     private const string MoneyNote =
-        "Prices are in ARS as quoted by the broker; every value, cost and gain is in USD at the portfolio's dollar rate (usdRate, ARS per USD: the MEP, dólar bolsa). The average cost (PPC) is in USD, computed from the trades at each trade day's rate.";
+        "Prices are in ARS as quoted by the broker; every value, cost and gain is in USD at the portfolio's dollar rate (usdRate, ARS per USD: the MEP, dólar bolsa). The average cost (PPC) is in USD, computed from the trades at each trade day's rate. Like the broker's, the PPC, cost and gains leave out the trading costs (commission, market fees, VAT): those are in feesUsd and subtracted from the total return.";
 
     [McpServerTool(Name = "get_portfolio", ReadOnly = true)]
     [Description($"""
-        The whole investments portfolio: the amount the user plans to invest (targetAmountUsd), today's dollar rate, and each group (e.g. Oro, Bonos, Acciones) with its holdings. For each holding: ticker, target percent and the USD amount it should have, quantity, PPC, price in ARS and USD, current value, actual percent of the portfolio, cost, unrealized gain, realized gain from sells, income collected (coupons, dividends, amortizations) and total return (all three, as USD and as percent of everything invested). Group and portfolio totals included. Archived holdings (archived: true) are ones the user no longer holds: they have quantity 0 and don't count toward the target percents, but their realized gains and income still count in the totals.
+        The whole investments portfolio: the amount the user plans to invest (targetAmountUsd), today's dollar rate, and each group (e.g. Oro, Bonos, Acciones) with its holdings. For each holding: ticker, target percent and the USD amount it should have, quantity, PPC, price in ARS and USD, current value, actual percent of the portfolio, cost, unrealized gain, realized gain from sells, trading costs paid (feesUsd: commission, market fees and VAT of every buy and sell), income collected (coupons, dividends, amortizations) and total return (unrealized + realized - costs + income, as USD and as percent of everything invested, costs included). Group and portfolio totals included. Archived holdings (archived: true) are ones the user no longer holds: they have quantity 0 and don't count toward the target percents, but their realized gains and income still count in the totals.
         {MoneyNote}
         Use it to answer how the investments are doing or how far each one is from its target.
         """)]
@@ -139,7 +139,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
 
     [McpServerTool(Name = "record_trade")]
     [Description("""
-        Registers a buy or a sell of a holding. Quantity and PPC are recalculated from all trades: buys average the PPC in USD (fees included), sells keep the PPC and book a realized gain.
+        Registers a buy or a sell of a holding. Quantity and PPC are recalculated from all trades: buys average the PPC in USD, sells keep the PPC and book a realized gain. As in the broker, the PPC and the realized gain leave the fees out: they add up apart (feesUsd) and are subtracted from the total return.
         Prices are in ARS with the dollar rate of the trade day. Confirm the numbers with the user before registering if they weren't explicit. Mistakes are fixed with delete_investment_trade and registering it again.
         """)]
     public Task<object> RecordTrade(
@@ -148,7 +148,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
         [Description("Units bought or sold, greater than zero (bonds: per 100 nominal, as quoted)")] decimal quantity,
         [Description("Price per unit in ARS")] decimal priceArs,
         [Description("MEP dollar rate of the trade day (ARS per USD). Required for past dates; defaults to the portfolio's current rate for today's trades.")] decimal? usdRate = null,
-        [Description("Commission and fees in ARS, added to the cost (or subtracted from the proceeds of a sell)")] decimal feeArs = 0,
+        [Description("Everything the broker charged on top of quantity × price, in ARS: commission + market fees + VAT. It isn't part of the PPC; it counts as a cost in the total return")] decimal feeArs = 0,
         [Description("Trade date yyyy-MM-dd. Defaults to today.")] DateOnly? date = null) =>
         Run(async () =>
         {
@@ -169,7 +169,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
 
     [McpServerTool(Name = "record_income")]
     [Description("""
-        Registers cash a holding paid: a bond coupon or amortization, or a dividend. It counts toward the total return (unrealized gain + realized gains + income).
+        Registers cash a holding paid: a bond coupon or amortization, or a dividend. It counts toward the total return (unrealized gain + realized gains - trading costs + income).
         Mistakes are fixed with delete_investment_income and registering it again.
         """)]
     public Task<object> RecordIncome(
@@ -256,7 +256,7 @@ public class InvestmentTools(IInvestmentService service, IHttpContextAccessor ht
 
     [McpServerTool(Name = "set_broker_ppc", Idempotent = true)]
     [Description($"""
-        Brings the PPC of one or more holdings to the one the user's broker shows (e.g. from a screenshot of IOL or Balanz), keeping the trades: every buy of the holding is rescaled so the PPC comes out as given; sells keep their price and their realized gain is booked against the new cost. The quantity must match the app's; if it doesn't, a trade is missing and has to be recorded first. Rejected when the broker's PPC is more than twice or less than half the app's (likely a PPC in pesos). The PPC must be in USD: for a species quoted in pesos, the broker's PPC is in ARS and has to be converted first.
+        Brings the PPC of one or more holdings to the one the user's broker shows (e.g. from a screenshot of IOL or Balanz), keeping the trades: every buy's price is rescaled so the PPC comes out as given (the broker's PPC leaves the fees out, and so does the app's: the fees keep their value); sells keep their price and their realized gain is booked against the new cost. The quantity must match the app's; if it doesn't, a trade is missing and has to be recorded first. Rejected when the broker's PPC is more than twice or less than half the app's (likely a PPC in pesos). The PPC must be in USD: for a species quoted in pesos, the broker's PPC is in ARS and has to be converted first.
         Confirm the values with the user before calling it. Returns the updated portfolio.
         {MoneyNote}
         """)]

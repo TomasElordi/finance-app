@@ -16,11 +16,13 @@ public class InvestmentPortfolioDto
     public required decimal CostUsd { get; set; }
     public required decimal GainUsd { get; set; }
     public required decimal GainPercent { get; set; }
-    // Total return = unrealized gain (GainUsd) + realized gains + income collected;
-    // its percent is over everything ever invested.
+    // Total return = unrealized gain (GainUsd) + realized gains - trading costs + income
+    // collected; its percent is over everything ever invested (costs included). The PPC, the
+    // cost and both gains leave the costs out, like the broker.
     public required decimal RealizedGainUsd { get; set; }
     public required decimal IncomeUsd { get; set; }
     public required decimal InvestedUsd { get; set; }
+    public required decimal FeesUsd { get; set; }
     public required decimal TotalReturnUsd { get; set; }
     public required decimal TotalReturnPercent { get; set; }
     // Sum of the holdings' PriceChangeUsd, over the value they had at their previous prices.
@@ -44,11 +46,13 @@ public class InvestmentGroupDto
     public required decimal CostUsd { get; set; }
     public required decimal GainUsd { get; set; }
     public required decimal GainPercent { get; set; }
-    // Total return = unrealized gain (GainUsd) + realized gains + income collected;
-    // its percent is over everything ever invested.
+    // Total return = unrealized gain (GainUsd) + realized gains - trading costs + income
+    // collected; its percent is over everything ever invested (costs included). The PPC, the
+    // cost and both gains leave the costs out, like the broker.
     public required decimal RealizedGainUsd { get; set; }
     public required decimal IncomeUsd { get; set; }
     public required decimal InvestedUsd { get; set; }
+    public required decimal FeesUsd { get; set; }
     public required decimal TotalReturnUsd { get; set; }
     public required decimal TotalReturnPercent { get; set; }
     // Sum of the holdings' PriceChangeUsd, over the value they had at their previous prices.
@@ -88,11 +92,13 @@ public class InvestmentHoldingDto
     public required decimal CostUsd { get; set; }
     public required decimal GainUsd { get; set; }
     public required decimal GainPercent { get; set; }
-    // Total return = unrealized gain (GainUsd) + realized gains + income collected;
-    // its percent is over everything ever invested.
+    // Total return = unrealized gain (GainUsd) + realized gains - trading costs + income
+    // collected; its percent is over everything ever invested (costs included). The PPC, the
+    // cost and both gains leave the costs out, like the broker.
     public required decimal RealizedGainUsd { get; set; }
     public required decimal IncomeUsd { get; set; }
     public required decimal InvestedUsd { get; set; }
+    public required decimal FeesUsd { get; set; }
     public required decimal TotalReturnUsd { get; set; }
     public required decimal TotalReturnPercent { get; set; }
 }
@@ -131,6 +137,7 @@ public class TradeInputDto
     public required decimal Quantity { get; set; }
     public required decimal PriceArs { get; set; }
     public required decimal UsdRate { get; set; }
+    // Commission, market fees and VAT together, as charged by the broker.
     public decimal FeeArs { get; set; }
 }
 
@@ -205,6 +212,8 @@ public class InvestmentSnapshotDto
     public required decimal RealizedGainUsd { get; set; }
     public required decimal IncomeUsd { get; set; }
     public required decimal InvestedUsd { get; set; }
+    // Zero in snapshots from before the costs were apart: their cost already includes them.
+    public required decimal FeesUsd { get; set; }
     public required List<InvestmentSnapshotGroupDto> Groups { get; set; }
 }
 

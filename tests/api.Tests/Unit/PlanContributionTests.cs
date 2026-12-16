@@ -46,6 +46,7 @@ public class PlanContributionTests
                     RealizedGainUsd = 0,
                     IncomeUsd = 0,
                     InvestedUsd = 0,
+                    FeesUsd = 0,
                     TotalReturnUsd = 0,
                     TotalReturnPercent = 0,
                 }).ToList(),
@@ -59,6 +60,7 @@ public class PlanContributionTests
                 RealizedGainUsd = 0,
                 IncomeUsd = 0,
                 InvestedUsd = 0,
+                FeesUsd = 0,
                 TotalReturnUsd = 0,
                 TotalReturnPercent = 0,
             })
@@ -77,6 +79,7 @@ public class PlanContributionTests
             RealizedGainUsd = 0,
             IncomeUsd = 0,
             InvestedUsd = 0,
+            FeesUsd = 0,
             TotalReturnUsd = 0,
             TotalReturnPercent = 0,
         };

@@ -12,7 +12,7 @@ import {
 } from "@/src/shared/components/ui/sheet";
 import { Button } from "@/src/shared/components/ui/button";
 import { Input } from "@/src/shared/components/ui/input";
-import { Field, FieldLabel } from "@/src/shared/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/src/shared/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -156,11 +156,12 @@ export default function ActivitySheet({ holding, usdRate }: ActivitySheetProps) 
         </SheetHeader>
 
         <div className="flex flex-col gap-5 p-4">
-          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
             <Stat label="Cantidad" value={formatQuantity(holding.quantity)} />
             <Stat label="PPC" value={formatMoney(holding.averageCostUsd, "USD")} />
             <Stat label="Ganancia realizada" value={formatMoney(holding.realizedGainUsd, "USD")} valueClass={gainClass(holding.realizedGainUsd)} />
             <Stat label="Cobrado" value={formatMoney(holding.incomeUsd, "USD")} />
+            <Stat label="Comisiones e impuestos" value={formatMoney(holding.feesUsd, "USD")} />
           </dl>
 
           <div className="flex flex-col gap-3 rounded-lg border p-3">
@@ -207,9 +208,12 @@ export default function ActivitySheet({ holding, usdRate }: ActivitySheetProps) 
                   <Input id="trade-rate" type="number" step="0.01" min="0.01" value={trade.usdRate} onChange={(e) => setTrade((t) => ({ ...t, usdRate: e.target.value }))} />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="trade-fee">Comisión (ARS)</FieldLabel>
+                  <FieldLabel htmlFor="trade-fee">Comisión e impuestos (ARS)</FieldLabel>
                   <Input id="trade-fee" type="number" step="0.01" min="0" placeholder="0.00" value={trade.feeArs} onChange={(e) => setTrade((t) => ({ ...t, feeArs: e.target.value }))} />
                 </Field>
+                <FieldDescription className="col-span-2">
+                  Todo lo que cobró el broker en el boleto: comisión, derechos de mercado e IVA. No suma al PPC; se descuenta del rendimiento total.
+                </FieldDescription>
                 <Button className="col-span-2" onClick={handleAddTrade} disabled={isPending}>
                   {`Registrar ${TRADE_TYPE_LABELS[trade.type].toLowerCase()}`}
                 </Button>
@@ -305,7 +309,7 @@ export default function ActivitySheet({ holding, usdRate }: ActivitySheetProps) 
                                 <span className="whitespace-nowrap">{`${formatQuantity(row.item.quantity)} × ${row.item.priceArs != null ? formatMoney(row.item.priceArs, "ARS") : formatMoney(row.item.priceUsd, "USD")}`}</span>
                                 {row.item.usdRate != null && (
                                   <span className="text-xs text-muted-foreground">
-                                    {`dólar ${formatMoney(row.item.usdRate, "ARS")}${row.item.feeArs > 0 ? ` · comisión ${formatMoney(row.item.feeArs, "ARS")}` : ""}`}
+                                    {`dólar ${formatMoney(row.item.usdRate, "ARS")}${row.item.feeArs > 0 ? ` · costos ${formatMoney(row.item.feeArs, "ARS")}` : ""}`}
                                   </span>
                                 )}
                               </div>

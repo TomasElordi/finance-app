@@ -64,8 +64,9 @@ public class HoldingTests(ApiFactory api)
             initialTrade: new { type = "Buy", quantity = 10, priceArs = 10_000, usdRate = 1000, feeArs = 1000 });
 
         Assert.Equal(10m, holding.Quantity);
-        Assert.Equal(10.1m, holding.AverageCostUsd); // (10 × 10 + 1) / 10
+        Assert.Equal(10m, holding.AverageCostUsd); // the fee goes apart
         Assert.Equal(101m, holding.InvestedUsd);
+        Assert.Equal(1m, holding.FeesUsd);
         var trade = Assert.Single((await user.GetActivityAsync(holding.Id)).Trades);
         Assert.Equal(global::api.Models.Enums.InvestmentTradeType.Buy, trade.Type);
     }
