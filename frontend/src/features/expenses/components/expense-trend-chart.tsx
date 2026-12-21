@@ -9,19 +9,13 @@ import {
 } from "@/src/shared/components/ui/chart";
 import { formatCurrency } from "@/src/features/accounts/utils/format";
 import { MonthlyAmount } from "../types/expenses";
+import { compactCurrency } from "../utils/compact-currency";
 import { monthLabel } from "../utils/month-label";
 import { ExpensesFilter, expensesHref } from "../utils/expenses-filter";
 
 const chartConfig = {
   amount: { label: "Gastado", color: "var(--chart-2)" },
 };
-
-const compactCurrency = new Intl.NumberFormat("es-AR", {
-  style: "currency",
-  currency: "ARS",
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
 
 interface ExpenseTrendChartProps {
   data: MonthlyAmount[];

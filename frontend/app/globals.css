@@ -72,6 +72,13 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
+  /* Pie slices: neighbors stay distinguishable with color blindness, so keep the order. */
+  --pie-1: #257de0;
+  --pie-2: #f47230;
+  --pie-3: #00b894;
+  --pie-4: #f2a600;
+  --pie-5: #ee7fac;
+  --pie-other: #666666;
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
@@ -107,6 +114,12 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
+  --pie-1: #338ced;
+  --pie-2: #e76624;
+  --pie-3: #00a888;
+  --pie-4: #d28e05;
+  --pie-5: #e24d8b;
+  --pie-other: #b0b0b0;
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
