@@ -134,10 +134,16 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
         try
         {
             var client = await ValidateAsync(request);
+            logger.LogInformation(
+                "OAuth authorize opened by {ClientId}: redirect {Redirect}, scope {Scope}, state length {StateLength}, resource {HasResource}",
+                client.ClientId, RedirectSummary(request.RedirectUri), request.Scope is null ? "(none)" : OAuthService.CleanClientName(request.Scope),
+                request.State?.Length ?? 0, request.Resource is not null);
             return LoginPage(request, client.Name, email: null, error: null);
         }
         catch (OAuthException ex)
         {
+            logger.LogWarning("OAuth authorize rejected for {ClientId}: {Error} {Description}",
+                OAuthService.CleanClientName(request.ClientId), ex.Error, ex.Message);
             return ErrorPage(ex.Message);
         }
     }
@@ -182,7 +188,8 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
         }
 
         var code = await oauth.CreateAuthorizationCodeAsync(client, user.Id, request.RedirectUri!, request.CodeChallenge!);
-        logger.LogInformation("OAuth authorization granted to {ClientId} by user {UserId}", client.ClientId, user.Id);
+        logger.LogInformation("OAuth authorization granted to {ClientId} by user {UserId}, redirecting to {Redirect}",
+            client.ClientId, user.Id, RedirectSummary(request.RedirectUri));
         return RedirectToClient(request, ("code", code));
     }
 
@@ -212,13 +219,15 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
         try
         {
             oauth.ValidateResource(form["resource"], McpResource);
-            var result = form["grant_type"].ToString() switch
+            var grantType = form["grant_type"].ToString();
+            var result = grantType switch
             {
                 "authorization_code" => await oauth.ExchangeCodeAsync(
                     clientId, clientSecret, form["code"], form["redirect_uri"], form["code_verifier"]),
                 "refresh_token" => await oauth.RefreshAsync(clientId, clientSecret, form["refresh_token"]),
                 _ => throw new OAuthException("unsupported_grant_type", "Unsupported grant_type.")
             };
+            logger.LogInformation("OAuth token issued to {ClientId} via {GrantType}", clientId, grantType);
             return Ok(new
             {
                 access_token = result.AccessToken,
@@ -229,7 +238,8 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
         }
         catch (OAuthException ex)
         {
-            logger.LogWarning("OAuth token request rejected: {Error} {Description}", ex.Error, ex.Message);
+            logger.LogWarning("OAuth token request rejected for {ClientId} ({GrantType}): {Error} {Description}",
+                OAuthService.CleanClientName(clientId), OAuthService.CleanClientName(form["grant_type"]), ex.Error, ex.Message);
             var body = new { error = ex.Error, error_description = ex.Message };
             if (ex.Error != "invalid_client")
                 return BadRequest(body);
@@ -238,6 +248,15 @@ public class OAuthController(ILogger<OAuthController> logger, IOAuthService oaut
                 Response.Headers.WWWAuthenticate = "Basic realm=\"oauth\"";
             return Unauthorized(body);
         }
+    }
+
+    // Host and first path segment of a redirect_uri, for the logs: Gemini's relay paths carry
+    // a per-user id after that segment (/r/user_bound_custom-mcp-...), which stays out.
+    internal static string RedirectSummary(string? redirectUri)
+    {
+        if (!Uri.TryCreate(redirectUri, UriKind.Absolute, out var uri)) return "(invalid)";
+        var segment = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return segment is null ? uri.Host : $"{uri.Host}/{segment}";
     }
 
     // client_secret_basic (Authorization header) or client_secret_post / public (form).
