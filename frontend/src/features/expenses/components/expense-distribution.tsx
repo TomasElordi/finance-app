@@ -3,6 +3,7 @@ import { ReportLine } from "@/src/features/reports/types/report-line";
 import { formatCurrency } from "@/src/features/accounts/utils/format";
 import { cn } from "@/src/shared/lib/utils";
 import { ExpensesView, expensesHref } from "../utils/expenses-filter";
+import { formatShare } from "../utils/pie-slices";
 
 // One bar of the distribution: a rubro (with its accounts, when it has several) or an account
 // (with its rubro's name).
@@ -21,6 +22,8 @@ interface ExpenseDistributionProps {
   month: number;
   view: ExpensesView;
   selectedId?: string;
+  // The color of each item's pie slice; an item without a slice has none
+  colors: Record<string, string>;
 }
 
 export default function ExpenseDistribution({
@@ -30,6 +33,7 @@ export default function ExpenseDistribution({
   month,
   view,
   selectedId,
+  colors,
 }: ExpenseDistributionProps) {
   if (items.length === 0) {
     return <p className="text-sm text-muted-foreground py-4">Sin gastos en el período.</p>;
@@ -42,7 +46,6 @@ export default function ExpenseDistribution({
     <ul className="flex flex-col gap-1">
       {sorted.map((item) => {
         const selected = item.id === selectedId;
-        const share = total > 0 ? (item.amount / total) * 100 : 0;
         const width = max > 0 ? Math.max((item.amount / max) * 100, 0) : 0;
         return (
           <li key={item.id}>
@@ -57,6 +60,11 @@ export default function ExpenseDistribution({
             >
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="flex min-w-0 items-baseline gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="size-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: colors[item.id] }}
+                  />
                   <span className={cn("truncate", selected && "font-semibold")}>{item.name}</span>
                   {item.detail && (
                     <span className="truncate text-xs text-muted-foreground">{item.detail}</span>
@@ -64,7 +72,7 @@ export default function ExpenseDistribution({
                 </span>
                 <span className="shrink-0 tabular-nums">
                   {formatCurrency(item.amount)}
-                  <span className="ml-2 text-muted-foreground">{share.toFixed(0)}%</span>
+                  <span className="ml-2 text-muted-foreground">{formatShare(item.amount, total)}</span>
                 </span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-muted">

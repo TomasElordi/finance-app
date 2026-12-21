@@ -14,6 +14,7 @@ export default function ExpensesSkeleton() {
       </div>
       <div className="grid gap-8 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
+          <Skeleton className="mx-auto my-2.5 size-[200px] rounded-full" />
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-12 w-full" />
           ))}

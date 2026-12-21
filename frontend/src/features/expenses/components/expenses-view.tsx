@@ -1,8 +1,10 @@
 import PeriodSelector from "@/src/features/budget/components/period-selector";
 import { AccountMovement, MonthlyAmount } from "../types/expenses";
 import { ExpensesView as ExpensesViewKind } from "../utils/expenses-filter";
+import { expensePie } from "../utils/pie-slices";
 import ExpensesTotal from "./expenses-total";
 import ExpenseDistribution, { DistributionItem } from "./expense-distribution";
+import ExpensePieChart from "./expense-pie-chart";
 import ExpenseTrendChart from "./expense-trend-chart";
 import AccountMovements from "./account-movements";
 import ExpensesViewTabs from "./expenses-view-tabs";
@@ -31,6 +33,7 @@ export default function ExpensesView({
   selected,
 }: ExpensesViewProps) {
   const item = selected?.item;
+  const pie = expensePie(items);
   const previous = totalTrend.length >= 2 ? totalTrend[totalTrend.length - 2] : undefined;
 
   return (
@@ -45,6 +48,14 @@ export default function ExpensesView({
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         <section className="flex min-w-0 flex-col gap-3">
           <ExpensesViewTabs view={view} year={year} month={month} />
+          <ExpensePieChart
+            pie={pie}
+            total={totalExpenses}
+            year={year}
+            month={month}
+            view={view}
+            selectedId={item?.id}
+          />
           <ExpenseDistribution
             items={items}
             total={totalExpenses}
@@ -52,6 +63,7 @@ export default function ExpensesView({
             month={month}
             view={view}
             selectedId={item?.id}
+            colors={pie.colors}
           />
         </section>
 
