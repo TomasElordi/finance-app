@@ -18,6 +18,14 @@ docker start finance-local-pg
 
 Usuario `postgres` (el default de la imagen), base `finance`, puerto `55432` en tu máquina. Los datos viven en el volumen `finance-local-pg`, así que sobreviven a reinicios del contenedor.
 
+Las migraciones crean policies de RLS para el rol `finance_app`, así que ese rol tiene que existir antes de migrar una base nueva:
+
+```bash
+docker exec -i finance-local-pg psql -U postgres -d finance < api/Database/app-role.sql
+```
+
+Con el usuario `postgres` (superusuario) la API local saltea RLS. Para probarla como en producción, conectala como `finance_app` (`\password finance_app` en `psql` y esas credenciales en `.env.local`).
+
 ## 2. `.env.local`
 
 ```bash

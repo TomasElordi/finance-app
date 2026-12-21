@@ -33,17 +33,18 @@ public class DatabaseRoleTests(ApiFactory api)
     {
         await using var connection = await OpenAsync(api.ConnectionString);
         await using var command = new NpgsqlCommand(
-            "SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication FROM pg_roles WHERE rolname = @role",
+            "SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls FROM pg_roles WHERE rolname = @role",
             connection);
         command.Parameters.AddWithValue("role", ApiFactory.AppRole);
 
         Assert.False((bool)(await command.ExecuteScalarAsync())!);
     }
 
-    // Supabase turns on RLS for every new table (ensure_rls) without policies. The default
-    // privileges and BYPASSRLS have to cover a table created by a future migration.
+    // Supabase turns on RLS for every new table (ensure_rls) without policies. A table created
+    // by a future migration gets the app's grants from the default privileges, but stays
+    // closed to the app until the migration gives it a policy: no data can leak by omission.
     [Fact]
-    public async Task AppRole_CanUseTableCreatedLaterByOwnerWithRls()
+    public async Task AppRole_TableCreatedLaterByOwner_IsClosedUntilItHasAPolicy()
     {
         var table = $"app_role_test_{Guid.NewGuid():N}";
         await using var owner = await OpenAsync(api.ConnectionString);
@@ -52,6 +53,10 @@ public class DatabaseRoleTests(ApiFactory api)
         try
         {
             await using var app = await OpenAsync(api.AppConnectionString);
+            var error = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(app, $"INSERT INTO {table} (name) VALUES ('a')"));
+            Assert.Equal(InsufficientPrivilege, error.SqlState);
+
+            await ExecuteAsync(owner, $"CREATE POLICY app_rows ON {table} FOR ALL TO {ApiFactory.AppRole} USING (true) WITH CHECK (true)");
             await ExecuteAsync(app, $"INSERT INTO {table} (name) VALUES ('a'), ('b')");
             await ExecuteAsync(app, $"UPDATE {table} SET name = 'c' WHERE name = 'b'");
             await ExecuteAsync(app, $"DELETE FROM {table} WHERE name = 'a'");

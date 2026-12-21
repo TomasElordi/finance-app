@@ -10,7 +10,7 @@ cd frontend && npm run test                                   # Vitest
 
 Los tests de integración levantan un Postgres en Docker (imagen `postgres:17`, la versión de Supabase) una sola vez por corrida. Nunca usan tu `.env`.
 
-`ApiFactory` prepara la base igual que producción: aplica las migraciones con el usuario dueño, activa RLS en todas las tablas (como el trigger `ensure_rls` de Supabase) y corre `api/Database/app-role.sql`. La API de los tests se conecta como `finance_app`, así que si falta un permiso falla un test y no producción. `api.CreateDbContext()` usa el dueño, para preparar y revisar datos.
+`ApiFactory` prepara la base igual que producción: crea el rol `finance_app` (`api/Database/app-role.sql`), aplica las migraciones con el usuario dueño, activa RLS en todas las tablas (como el trigger `ensure_rls` de Supabase) y vuelve a correr `app-role.sql`. La API de los tests se conecta como `finance_app`, sin `BYPASSRLS`, así que si falta un permiso o una policy falla un test y no producción. `Security/RowLevelSecurityTests` prueba el aislamiento directo en la base, tabla por tabla. `api.CreateDbContext()` usa el dueño, para preparar y revisar datos.
 
 ## Qué tipo de test escribir
 
